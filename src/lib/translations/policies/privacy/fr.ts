@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Ceci est une traduction fournie par commodité. La version anglaise est le document juridiquement contraignant.',
   viewInEnglishLinkText: 'Voir en anglais',
   intro: [
-    "VozIt! (« VozIt », « nous ») exploite une plateforme de journalisme citoyen où les reporters capturent et partagent des vidéos de témoins oculaires, et où les spectateurs lisent, regardent et soutiennent ce journalisme. Cette politique explique quelles informations nous collectons, pourquoi nous les collectons et comment elles sont utilisées, y compris pour la publicité qui aide à financer VozIt et à rémunérer les reporters.",
+    "VozIt! (« VozIt », « nous »), exploitée par VozIt!, LLC, une société à responsabilité limitée du Maryland, est une plateforme de journalisme citoyen où les reporters capturent et partagent des vidéos de témoins oculaires, et où les spectateurs lisent, regardent et soutiennent ce journalisme. Cette politique explique quelles informations nous collectons, pourquoi nous les collectons et comment elles sont utilisées, y compris pour la publicité qui aide à financer VozIt et à rémunérer les reporters.",
   ],
   sections: [
     {

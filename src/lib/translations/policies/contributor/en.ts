@@ -4,7 +4,7 @@ export const content: PolicyContent = {
   title: 'Reporter & Contributor Agreement',
   updatedLabel: 'Last updated: November 2026',
   intro: [
-    'This governs your relationship with VozIt as a reporter submitting content — alongside, not instead of, VozIt’s Terms of Service. It applies no matter how you submit: the website, or VozIt’s Telegram bot, and any other submission channel VozIt adds in the future.',
+    'This governs your relationship with VozIt! (operated by VozIt!, LLC, a Maryland limited liability company) as a reporter submitting content — alongside, not instead of, VozIt’s Terms of Service. It applies no matter how you submit: the website, or VozIt’s Telegram bot, and any other submission channel VozIt adds in the future.',
   ],
   sections: [
     {

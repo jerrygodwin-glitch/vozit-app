@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Esta es una traducción ofrecida para tu comodidad. La versión en inglés es el documento legalmente vinculante.',
   viewInEnglishLinkText: 'Ver en inglés',
   intro: [
-    'Estos términos rigen tu uso de VozIt! ("VozIt", "nosotros"), una plataforma de periodismo ciudadano. Al crear una cuenta o usar VozIt, aceptas estos términos. Si no estás de acuerdo, por favor no uses el servicio.',
+    'Estos términos rigen tu uso de VozIt! ("VozIt", "nosotros"), una plataforma de periodismo ciudadano operada por VozIt!, LLC, una sociedad de responsabilidad limitada de Maryland. Al crear una cuenta o usar VozIt, aceptas estos términos. Si no estás de acuerdo, por favor no uses el servicio.',
   ],
   sections: [
     {

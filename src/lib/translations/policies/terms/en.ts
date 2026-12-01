@@ -4,7 +4,7 @@ export const content: PolicyContent = {
   title: 'Terms of Service',
   updatedLabel: 'Last updated: November 2026',
   intro: [
-    'These terms govern your use of VozIt! ("VozIt," "we," "us"), a citizen journalism platform. By creating an account or using VozIt, you agree to these terms. If you don’t agree, please don’t use the service.',
+    'These terms govern your use of VozIt! ("VozIt," "we," "us"), a citizen journalism platform operated by VozIt!, LLC, a Maryland limited liability company. By creating an account or using VozIt, you agree to these terms. If you don’t agree, please don’t use the service.',
   ],
   sections: [
     {

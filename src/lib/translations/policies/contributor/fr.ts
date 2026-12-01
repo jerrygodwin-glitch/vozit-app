@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Ceci est une traduction fournie par commodité. La version anglaise est le document juridiquement contraignant.',
   viewInEnglishLinkText: 'Voir en anglais',
   intro: [
-    "Ceci régit votre relation avec VozIt en tant que reporter soumettant du contenu, aux côtés des, et non à la place des, Conditions d'utilisation de VozIt. Cela s'applique quelle que soit la façon dont vous soumettez votre contenu : le site web, ou le bot Telegram de VozIt, et tout autre canal de soumission que VozIt ajoutera à l'avenir.",
+    "Ceci régit votre relation avec VozIt! (exploitée par VozIt!, LLC, une société à responsabilité limitée du Maryland) en tant que reporter soumettant du contenu, aux côtés des, et non à la place des, Conditions d'utilisation de VozIt. Cela s'applique quelle que soit la façon dont vous soumettez votre contenu : le site web, ou le bot Telegram de VozIt, et tout autre canal de soumission que VozIt ajoutera à l'avenir.",
   ],
   sections: [
     {

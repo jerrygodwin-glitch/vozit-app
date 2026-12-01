@@ -4,7 +4,7 @@ export const content: PolicyContent = {
   title: 'Privacy Policy',
   updatedLabel: 'Last updated: November 2026',
   intro: [
-    'VozIt! ("VozIt," "we," "us") operates a citizen journalism platform where reporters capture and share eyewitness video, and viewers read, watch, and support that reporting. This policy explains what information we collect, why we collect it, and how it’s used — including for the advertising that helps fund VozIt and pay reporters.',
+    'VozIt! ("VozIt," "we," "us"), operated by VozIt!, LLC, a Maryland limited liability company, is a citizen journalism platform where reporters capture and share eyewitness video, and viewers read, watch, and support that reporting. This policy explains what information we collect, why we collect it, and how it’s used — including for the advertising that helps fund VozIt and pay reporters.',
   ],
   sections: [
     {

@@ -130,11 +130,9 @@ export default function LicensingAgreementPage() {
 
         <h2 style={S.h2}>Governing law</h2>
         <p style={S.p}>
-          <span style={S.note}>
-            VozIt is not yet incorporated, so a specific governing-law jurisdiction
-            hasn't been set here yet — this section will name one once that's
-            resolved.
-          </span>
+          VozIt! is operated by VozIt!, LLC, a Maryland limited liability company.
+          This Agreement is governed by the laws of the State of Maryland, without
+          regard to its conflict-of-law principles.
         </p>
 
         <h2 style={S.h2}>Contact us</h2>

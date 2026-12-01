@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Esta é uma tradução oferecida por conveniência. A versão em inglês é o documento juridicamente vinculativo.',
   viewInEnglishLinkText: 'Ver em inglês',
   intro: [
-    'Isto rege sua relação com a VozIt como repórter que envia conteúdo, junto com, não no lugar dos, Termos de Serviço da VozIt. Aplica-se independentemente de como você envia: o site, ou o bot do Telegram da VozIt, e qualquer outro canal de envio que a VozIt adicionar no futuro.',
+    'Isto rege sua relação com a VozIt! (operada pela VozIt!, LLC, uma sociedade de responsabilidade limitada de Maryland) como repórter que envia conteúdo, junto com, não no lugar dos, Termos de Serviço da VozIt. Aplica-se independentemente de como você envia: o site, ou o bot do Telegram da VozIt, e qualquer outro canal de envio que a VozIt adicionar no futuro.',
   ],
   sections: [
     {

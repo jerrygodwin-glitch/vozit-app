@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Esta es una traducción ofrecida para tu comodidad. La versión en inglés es el documento legalmente vinculante.',
   viewInEnglishLinkText: 'Ver en inglés',
   intro: [
-    'VozIt! ("VozIt", "nosotros") opera una plataforma de periodismo ciudadano donde los reporteros capturan y comparten video de testigos presenciales, y los espectadores leen, ven y apoyan ese periodismo. Esta política explica qué información recopilamos, por qué la recopilamos y cómo se usa, incluso para la publicidad que ayuda a financiar VozIt y pagar a los reporteros.',
+    'VozIt! ("VozIt", "nosotros"), operada por VozIt!, LLC, una sociedad de responsabilidad limitada de Maryland, es una plataforma de periodismo ciudadano donde los reporteros capturan y comparten video de testigos presenciales, y los espectadores leen, ven y apoyan ese periodismo. Esta política explica qué información recopilamos, por qué la recopilamos y cómo se usa, incluso para la publicidad que ayuda a financiar VozIt y pagar a los reporteros.',
   ],
   sections: [
     {

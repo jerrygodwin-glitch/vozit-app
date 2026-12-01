@@ -7,7 +7,7 @@ export const content: PolicyContent = {
   viewInEnglishLabel: 'Ceci est une traduction fournie par commodité. La version anglaise est le document juridiquement contraignant.',
   viewInEnglishLinkText: 'Voir en anglais',
   intro: [
-    "Ces conditions régissent votre utilisation de VozIt! (« VozIt », « nous »), une plateforme de journalisme citoyen. En créant un compte ou en utilisant VozIt, vous acceptez ces conditions. Si vous n'êtes pas d'accord, veuillez ne pas utiliser le service.",
+    "Ces conditions régissent votre utilisation de VozIt! (« VozIt », « nous »), une plateforme de journalisme citoyen exploitée par VozIt!, LLC, une société à responsabilité limitée du Maryland. En créant un compte ou en utilisant VozIt, vous acceptez ces conditions. Si vous n'êtes pas d'accord, veuillez ne pas utiliser le service.",
   ],
   sections: [
     {

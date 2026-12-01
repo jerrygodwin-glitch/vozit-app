@@ -450,10 +450,15 @@ footer link.
   app and WhatsApp items in memory), so the page is worded to cover
   "any other submission channel VozIt adds in the future" instead of
   asserting channels that don't exist.
-- **Media Licensing Agreement's "Governing law" section is intentionally
-  left as an unresolved placeholder**, not a guessed state — VozIt isn't
-  incorporated yet, so there's no real jurisdiction to name truthfully. Fill
-  this in once incorporation happens, not before.
+- **RESOLVED 2026-11-30 — VozIt is now incorporated: VozIt!, LLC, a Maryland
+  limited liability company.** The Media Licensing Agreement's "Governing
+  law" section (previously an intentional unresolved placeholder, since
+  there was no real entity/jurisdiction to name truthfully) now names the
+  real entity and states Maryland law governs the Agreement. The Terms of
+  Service, Privacy Policy, and Reporter & Contributor Agreement intros were
+  also updated to name the real operating entity, across all 6 languages
+  each (18 files) — not just the English source, consistent with how every
+  other translated-document change this engagement has been handled.
 - **DMCA takedown notices currently go to `vozitnews@gmail.com`**, same as
   every other policy page — the page itself notes Jerry should still
   register an official DMCA agent at copyright.gov ($6 fee) for full Section
