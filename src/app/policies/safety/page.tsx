@@ -25,6 +25,7 @@ export default function SafetyPage() {
         <a href="/policies" style={S.back}>&larr; Terms and Policies</a>
         <h1 style={S.h1}>Reporter Safety</h1>
         <p style={S.updated}>Last updated: November 2026</p>
+        <p style={S.updated}>VozIt! is operated by VozIt!, LLC, a Maryland limited liability company.</p>
 
         <p style={S.p}>
           VozIt does not encourage, require, or instruct anyone to enter a dangerous

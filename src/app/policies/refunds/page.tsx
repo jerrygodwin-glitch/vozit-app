@@ -25,6 +25,7 @@ export default function RefundsPage() {
         <a href="/policies" style={S.back}>&larr; Terms and Policies</a>
         <h1 style={S.h1}>Refund Policy</h1>
         <p style={S.updated}>Last updated: November 2026</p>
+        <p style={S.updated}>VozIt! is operated by VozIt!, LLC, a Maryland limited liability company.</p>
 
         <p style={S.p}>
           VozIt doesn't charge reporters or viewers a subscription fee, so this
