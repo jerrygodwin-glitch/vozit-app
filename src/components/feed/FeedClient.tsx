@@ -7,7 +7,7 @@ const TC:Record<string,{c:string,bg:string,l:string}>={starter:{c:'#22C55E',bg:'
 // brought in line with that one, so the two reporter identity/credibility
 // stats should read on the feed exactly how they already do there.
 function timeAgo(iso:string){if(!iso)return'';const mins=Math.floor((Date.now()-new Date(iso).getTime())/60000);if(mins<1)return'just now';if(mins<60)return`${mins}m ago`;const hrs=Math.floor(mins/60);if(hrs<24)return`${hrs}h ago`;return`${Math.floor(hrs/24)}d ago`}
-const REGIONS=['America','Europe','Middle East','Asia','Africa']
+const REGIONS=['America','Europe','Middle East','Asia','Africa','Oceania']
 // Matching only the literal region name missed almost everything, since
 // location text is normally "City, State, Country" (e.g. "Rockville,
 // Maryland, United States"), which never spells out the continent itself.
@@ -22,6 +22,7 @@ const REGION_KEYWORDS:Record<string,string[]>={
   'Middle East':['middle east','israel','palestine','iran','iraq','syria','saudi arabia','yemen','lebanon','jordan','turkey','qatar','kuwait','uae','united arab emirates','oman','bahrain'],
   Asia:['asia','china','japan','india','korea','vietnam','philippines','indonesia','pakistan','afghanistan','thailand','malaysia','bangladesh','sri lanka','nepal','bhutan','myanmar','cambodia','laos','mongolia','taiwan','hong kong','singapore','brunei','kazakhstan','uzbekistan','turkmenistan','kyrgyzstan','tajikistan','maldives','timor-leste'],
   Africa:['africa','nigeria','egypt','kenya','south africa','ethiopia','sudan','congo','somalia','ghana','morocco','uganda','algeria','tunisia','libya','mali','niger','chad','senegal','ivory coast',"cote d'ivoire",'cameroon','angola','mozambique','zimbabwe','zambia','tanzania','rwanda','burundi','botswana','namibia','gabon','guinea','sierra leone','liberia','benin','togo','burkina faso','malawi','madagascar','eritrea','djibouti','gambia','mauritania','lesotho','eswatini','swaziland','central african republic'],
+  Oceania:['oceania','australia','new zealand','fiji','papua new guinea','samoa','tonga','vanuatu','solomon islands','palau','micronesia','marshall islands','kiribati','tuvalu','nauru','cook islands','french polynesia','new caledonia','guam'],
 }
 // Plain .includes() false-positives whenever a short keyword is itself a
 // substring of an unrelated word ("mali" inside "Malibu", "uk" inside

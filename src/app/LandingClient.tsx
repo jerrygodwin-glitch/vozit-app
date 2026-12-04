@@ -27,14 +27,13 @@ const TABS = [
   { l: 'About', h: '#about' },
 ]
 const TC: any = { starter: { c: '#22C55E', l: 'Starter' }, silver: { c: '#64748B', l: 'Silver' }, gold: { c: '#CA8A04', l: 'Gold' }, platinum: { c: '#7C3AED', l: 'Platinum' } }
-const REGIONS = ['Americas', 'Europe', 'Middle East', 'Africa', 'Asia']
+const REGIONS = ['Americas', 'Europe', 'Middle East', 'Africa', 'Asia', 'Oceania']
 // Keyword-matching approach shared with FeedClient — location text is
 // normally "City, State, Country", which never spells out the continent
 // itself, so region is inferred from country names/abbreviations inside it.
-// Deliberately NOT exhaustive of every country on Earth (Oceania has no
-// bucket at all yet, for instance) — an unmatched report still shows up
-// under "Other" below rather than silently vanishing, so a gap here is a
-// mis-categorization, not a disappearance.
+// Deliberately NOT exhaustive of every country on Earth — an unmatched
+// report still shows up under "Other" below rather than silently
+// vanishing, so a gap here is a mis-categorization, not a disappearance.
 // "georgia" (the country) is deliberately left out of Europe: it's
 // indistinguishable by plain text match from the US state ("Atlanta,
 // Georgia, United States" would wrongly double-list under Europe too).
@@ -44,6 +43,7 @@ const REGION_KEYWORDS: Record<string, string[]> = {
   'Middle East': ['middle east', 'israel', 'palestine', 'iran', 'iraq', 'syria', 'saudi arabia', 'yemen', 'lebanon', 'jordan', 'turkey', 'qatar', 'kuwait', 'uae', 'united arab emirates', 'oman', 'bahrain'],
   Asia: ['asia', 'china', 'japan', 'india', 'korea', 'vietnam', 'philippines', 'indonesia', 'pakistan', 'afghanistan', 'thailand', 'malaysia', 'bangladesh', 'sri lanka', 'nepal', 'bhutan', 'myanmar', 'cambodia', 'laos', 'mongolia', 'taiwan', 'hong kong', 'singapore', 'brunei', 'kazakhstan', 'uzbekistan', 'turkmenistan', 'kyrgyzstan', 'tajikistan', 'maldives', 'timor-leste'],
   Africa: ['africa', 'nigeria', 'egypt', 'kenya', 'south africa', 'ethiopia', 'sudan', 'congo', 'somalia', 'ghana', 'morocco', 'uganda', 'algeria', 'tunisia', 'libya', 'mali', 'niger', 'chad', 'senegal', 'ivory coast', "cote d'ivoire", 'cameroon', 'angola', 'mozambique', 'zimbabwe', 'zambia', 'tanzania', 'rwanda', 'burundi', 'botswana', 'namibia', 'gabon', 'guinea', 'sierra leone', 'liberia', 'benin', 'togo', 'burkina faso', 'malawi', 'madagascar', 'eritrea', 'djibouti', 'gambia', 'mauritania', 'lesotho', 'eswatini', 'swaziland', 'central african republic'],
+  Oceania: ['oceania', 'australia', 'new zealand', 'fiji', 'papua new guinea', 'samoa', 'tonga', 'vanuatu', 'solomon islands', 'palau', 'micronesia', 'marshall islands', 'kiribati', 'tuvalu', 'nauru', 'cook islands', 'french polynesia', 'new caledonia', 'guam'],
 }
 // Plain .includes() false-positives whenever a short keyword is itself a
 // substring of an unrelated word ("mali" inside "Malibu", "uk" inside
