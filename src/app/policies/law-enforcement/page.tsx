@@ -25,7 +25,7 @@ export default function LawEnforcementPage() {
         <a href="/policies" style={S.back}>&larr; Terms and Policies</a>
         <h1 style={S.h1}>Law Enforcement Guidelines</h1>
         <p style={S.updated}>Last updated: November 2026</p>
-        <p style={S.updated}>VozIt! is operated by VozIt!, LLC, a Maryland limited liability company.</p>
+        <p style={S.updated}>VozIt!™ is operated by VozIt!, LLC, a Maryland limited liability company.</p>
 
         <p style={S.p}>
           This explains how VozIt handles requests from law enforcement and other

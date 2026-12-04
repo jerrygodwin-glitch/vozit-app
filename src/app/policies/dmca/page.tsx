@@ -31,7 +31,7 @@ export default function DmcaPage() {
         <a href="/policies" style={S.back}>&larr; Terms and Policies</a>
         <h1 style={S.h1}>DMCA & Copyright Takedown Policy</h1>
         <p style={S.updated}>Effective date: December 3, 2026</p>
-        <p style={S.updated}>VozIt! is operated by VozIt!, LLC, a Maryland limited liability company.</p>
+        <p style={S.updated}>VozIt!™ is operated by VozIt!, LLC, a Maryland limited liability company.</p>
 
         <h2 style={S.h2}>Overview</h2>
         <p style={S.p}>

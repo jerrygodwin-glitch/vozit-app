@@ -91,7 +91,7 @@ export default function PoliciesPage() {
       <div style={S.wrap}>
         <h1 style={S.h1}>Terms and Policies</h1>
         <p style={S.sub}>
-          The documents that govern VozIt. We'll keep adding to this list as the
+          The documents that govern VozIt™. We'll keep adding to this list as the
           platform grows, so it's the place to check for the current version of
           any of them.
         </p>

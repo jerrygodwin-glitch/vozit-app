@@ -29,7 +29,7 @@ export default function LicensingAgreementPage() {
         <p style={S.updated}>Last updated: November 2026</p>
 
         <p style={S.p}>
-          This governs licensing footage from VozIt as a media organization or other
+          This governs licensing footage from VozIt™ as a media organization or other
           licensee. It applies alongside VozIt's{' '}
           <a href="/terms" style={{ color: '#0a8fe8' }}>Terms of Service</a>, not in
           place of it. Prices and durations below are shown on the{' '}

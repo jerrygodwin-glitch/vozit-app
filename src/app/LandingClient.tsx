@@ -279,7 +279,7 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
       {/* ABOUT SECTION */}
       <div id="about" style={{ background: '#f7f7f8', padding: '48px 20px', marginTop: 32 }}>
         <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
-          <h2 style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>About VozIt!</h2>
+          <h2 style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>About VozIt!™</h2>
           <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
             VozIt! is a citizen journalism platform that empowers eyewitnesses around the world to report breaking news, document human rights, and earn revenue from their footage. Citizen journalism means ordinary people — not accredited news crews — capturing and sharing what's actually happening around them, often from places traditional media can't reach quickly or safely: a protest as it unfolds, the aftermath of a natural disaster, or an everyday injustice that would otherwise go undocumented.
           </p>
@@ -358,7 +358,7 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
               <a key={t.l} href={t.h} style={{ color: '#999', fontSize: 12 }}>{t.l}</a>
             ))}
           </div>
-          <div style={{ color: '#666' }}>© {new Date().getFullYear()} VozIt! — Citizen Journalism</div>
+          <div style={{ color: '#666' }}>© {new Date().getFullYear()} VozIt!, LLC. All rights reserved. VozIt™ is a trademark of VozIt!, LLC.</div>
         </div>
       </footer>
     </div>
