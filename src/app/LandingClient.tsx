@@ -31,7 +31,7 @@ const REGIONS = ['Americas', 'Europe', 'Middle East', 'Africa', 'Asia']
 // Same keyword-matching approach as FeedClient — location text is normally
 // "City, State, Country", which never spells out the continent itself.
 const REGION_KEYWORDS: Record<string, string[]> = {
-  Americas: ['america', 'united states', 'usa', 'u.s.', 'canada', 'mexico', 'brazil', 'argentina', 'colombia', 'chile', 'peru', 'venezuela', 'ecuador', 'cuba', 'jamaica', 'guatemala', 'belize', 'el salvador', 'honduras', 'nicaragua', 'costa rica', 'panama', 'haiti', 'dominican republic', 'puerto rico', 'bahamas', 'trinidad', 'barbados', 'saint lucia', 'grenada', 'antigua', 'dominica', 'bolivia', 'paraguay', 'uruguay', 'guyana', 'suriname'],
+  Americas: ['america', 'united states', 'usa', 'u.s.', 'dc', 'washington dc', 'washington, dc', 'washington, d.c.', 'district of columbia', 'canada', 'mexico', 'brazil', 'argentina', 'colombia', 'chile', 'peru', 'venezuela', 'ecuador', 'cuba', 'jamaica', 'guatemala', 'belize', 'el salvador', 'honduras', 'nicaragua', 'costa rica', 'panama', 'haiti', 'dominican republic', 'puerto rico', 'bahamas', 'trinidad', 'barbados', 'saint lucia', 'grenada', 'antigua', 'dominica', 'bolivia', 'paraguay', 'uruguay', 'guyana', 'suriname'],
   Europe: ['europe', 'ukraine', 'russia', 'germany', 'france', 'united kingdom', 'uk', 'italy', 'spain', 'poland', 'portugal', 'netherlands', 'belgium', 'sweden', 'norway', 'greece', 'romania'],
   'Middle East': ['middle east', 'israel', 'palestine', 'iran', 'iraq', 'syria', 'saudi arabia', 'yemen', 'lebanon', 'jordan', 'turkey', 'qatar', 'kuwait', 'uae', 'united arab emirates'],
   Asia: ['asia', 'china', 'japan', 'india', 'korea', 'vietnam', 'philippines', 'indonesia', 'pakistan', 'afghanistan', 'thailand', 'malaysia', 'bangladesh'],
@@ -65,11 +65,20 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
   const [groupBy, setGroupBy] = useState<'location' | 'category'>('location')
   const { user, loading: authLoading } = useAuth()
 
-  const groups = groupBy === 'location' ? REGIONS : CATEGORIES
   const matchName = (l: string) => (l || '').toLowerCase()
+  const matchesAnyRegion = (r: any) => REGIONS.some(reg => REGION_KEYWORDS[reg]?.some(k => matchName(r.location_name).includes(k)))
   const reportsForGroup = (group: string) => groupBy === 'location'
-    ? reports.filter(r => REGION_KEYWORDS[group]?.some(k => matchName(r.location_name).includes(k)))
+    ? (group === 'Other' ? reports.filter(r => !matchesAnyRegion(r)) : reports.filter(r => REGION_KEYWORDS[group]?.some(k => matchName(r.location_name).includes(k))))
     : reports.filter(r => CATEGORY_LABELS[r.category] === group)
+  // A report whose location text doesn't match any region's keywords (an
+  // unusual free-typed value like "DC" instead of "Washington, DC, United
+  // States") used to just vanish from this page with no bucket to land in
+  // — confirmed directly against a real published report that matched zero
+  // regions. /feed already has this same "Other" fallback; the homepage
+  // didn't. Only added when something's actually unmatched, so it never
+  // shows as a permanent empty section.
+  const hasUnmatchedLocation = groupBy === 'location' && reports.some(r => !matchesAnyRegion(r))
+  const groups = groupBy === 'location' ? (hasUnmatchedLocation ? [...REGIONS, 'Other'] : REGIONS) : CATEGORIES
   return (
     <div style={{ minHeight: '100vh', background: '#fff' }}>
       {/* TOP BAR */}
