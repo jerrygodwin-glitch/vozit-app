@@ -15,11 +15,24 @@ const REGIONS=['America','Europe','Middle East','Asia','Africa']
 // region, same "good enough default, not exhaustive" bar as other
 // location-based lists this session (e.g. the crisis-resource countries).
 const REGION_KEYWORDS:Record<string,string[]>={
-  America:['america','united states','usa','u.s.','canada','mexico','brazil','argentina','colombia','chile','peru','venezuela','ecuador','cuba','jamaica','guatemala','belize','el salvador','honduras','nicaragua','costa rica','panama','haiti','dominican republic','puerto rico','bahamas','trinidad','barbados','saint lucia','grenada','antigua','dominica','bolivia','paraguay','uruguay','guyana','suriname'],
-  Europe:['europe','ukraine','russia','germany','france','united kingdom','uk','italy','spain','poland','portugal','netherlands','belgium','sweden','norway','greece','romania'],
-  'Middle East':['middle east','israel','palestine','iran','iraq','syria','saudi arabia','yemen','lebanon','jordan','turkey','qatar','kuwait','uae','united arab emirates'],
-  Asia:['asia','china','japan','india','korea','vietnam','philippines','indonesia','pakistan','afghanistan','thailand','malaysia','bangladesh'],
-  Africa:['africa','nigeria','egypt','kenya','south africa','ethiopia','sudan','congo','somalia','ghana','morocco','uganda'],
+  America:['america','united states','usa','u.s.','dc','washington dc','washington, dc','washington, d.c.','district of columbia','canada','mexico','brazil','argentina','colombia','chile','peru','venezuela','ecuador','cuba','jamaica','guatemala','belize','el salvador','honduras','nicaragua','costa rica','panama','haiti','dominican republic','puerto rico','bahamas','trinidad','barbados','saint lucia','grenada','antigua','dominica','bolivia','paraguay','uruguay','guyana','suriname','bermuda','greenland','aruba','curacao'],
+  // "georgia" (the country) deliberately left out — indistinguishable by
+  // plain text match from the US state, see LandingClient.tsx's note.
+  Europe:['europe','ukraine','russia','germany','france','united kingdom','uk','italy','spain','poland','portugal','netherlands','belgium','sweden','norway','greece','romania','finland','denmark','switzerland','austria','ireland','iceland','czech republic','slovakia','hungary','bulgaria','serbia','croatia','bosnia','albania','slovenia','lithuania','latvia','estonia','luxembourg','malta','cyprus','moldova','belarus','montenegro','macedonia','kosovo','monaco','liechtenstein','san marino','vatican','andorra'],
+  'Middle East':['middle east','israel','palestine','iran','iraq','syria','saudi arabia','yemen','lebanon','jordan','turkey','qatar','kuwait','uae','united arab emirates','oman','bahrain'],
+  Asia:['asia','china','japan','india','korea','vietnam','philippines','indonesia','pakistan','afghanistan','thailand','malaysia','bangladesh','sri lanka','nepal','bhutan','myanmar','cambodia','laos','mongolia','taiwan','hong kong','singapore','brunei','kazakhstan','uzbekistan','turkmenistan','kyrgyzstan','tajikistan','maldives','timor-leste'],
+  Africa:['africa','nigeria','egypt','kenya','south africa','ethiopia','sudan','congo','somalia','ghana','morocco','uganda','algeria','tunisia','libya','mali','niger','chad','senegal','ivory coast',"cote d'ivoire",'cameroon','angola','mozambique','zimbabwe','zambia','tanzania','rwanda','burundi','botswana','namibia','gabon','guinea','sierra leone','liberia','benin','togo','burkina faso','malawi','madagascar','eritrea','djibouti','gambia','mauritania','lesotho','eswatini','swaziland','central african republic'],
+}
+// Plain .includes() false-positives whenever a short keyword is itself a
+// substring of an unrelated word ("mali" inside "Malibu", "uk" inside
+// "Duke's Ferry") — a real risk once these lists got long enough to
+// include short, common-letter-sequence country names. Requires a
+// non-letter (or start/end of string) on both sides of the match instead.
+const escapeRegExp=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+const keywordRegexCache:Record<string,RegExp>={}
+function matchesKeyword(text:string,keyword:string):boolean{
+  if(!keywordRegexCache[keyword])keywordRegexCache[keyword]=new RegExp(`(?:^|[^a-z])${escapeRegExp(keyword)}(?:$|[^a-z])`)
+  return keywordRegexCache[keyword].test(text)
 }
 export function FeedClient({reports:initialReports,pageSize=30}:{reports:any[],pageSize?:number}){
   const[reports,setReports]=useState(initialReports)
@@ -44,7 +57,7 @@ export function FeedClient({reports:initialReports,pageSize=30}:{reports:any[],p
 
   // Anything that still doesn't match any keyword falls into a catch-all
   // instead of silently disappearing from the feed.
-  const grouped=REGIONS.reduce((acc,r)=>{const name=(l:string)=>(l||'').toLowerCase();acc[r]=reports.filter(rp=>REGION_KEYWORDS[r].some(k=>name(rp.location_name).includes(k)));return acc},{} as Record<string,any[]>)
+  const grouped=REGIONS.reduce((acc,r)=>{const name=(l:string)=>(l||'').toLowerCase();acc[r]=reports.filter(rp=>REGION_KEYWORDS[r].some(k=>matchesKeyword(name(rp.location_name),k)));return acc},{} as Record<string,any[]>)
   const matchedIds=new Set(Object.values(grouped).flat().map((r:any)=>r.id))
   const other=reports.filter(r=>!matchedIds.has(r.id))
   const sections=other.length?[...REGIONS,'Other']:REGIONS

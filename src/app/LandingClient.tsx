@@ -28,14 +28,36 @@ const TABS = [
 ]
 const TC: any = { starter: { c: '#22C55E', l: 'Starter' }, silver: { c: '#64748B', l: 'Silver' }, gold: { c: '#CA8A04', l: 'Gold' }, platinum: { c: '#7C3AED', l: 'Platinum' } }
 const REGIONS = ['Americas', 'Europe', 'Middle East', 'Africa', 'Asia']
-// Same keyword-matching approach as FeedClient — location text is normally
-// "City, State, Country", which never spells out the continent itself.
+// Keyword-matching approach shared with FeedClient — location text is
+// normally "City, State, Country", which never spells out the continent
+// itself, so region is inferred from country names/abbreviations inside it.
+// Deliberately NOT exhaustive of every country on Earth (Oceania has no
+// bucket at all yet, for instance) — an unmatched report still shows up
+// under "Other" below rather than silently vanishing, so a gap here is a
+// mis-categorization, not a disappearance.
+// "georgia" (the country) is deliberately left out of Europe: it's
+// indistinguishable by plain text match from the US state ("Atlanta,
+// Georgia, United States" would wrongly double-list under Europe too).
 const REGION_KEYWORDS: Record<string, string[]> = {
-  Americas: ['america', 'united states', 'usa', 'u.s.', 'dc', 'washington dc', 'washington, dc', 'washington, d.c.', 'district of columbia', 'canada', 'mexico', 'brazil', 'argentina', 'colombia', 'chile', 'peru', 'venezuela', 'ecuador', 'cuba', 'jamaica', 'guatemala', 'belize', 'el salvador', 'honduras', 'nicaragua', 'costa rica', 'panama', 'haiti', 'dominican republic', 'puerto rico', 'bahamas', 'trinidad', 'barbados', 'saint lucia', 'grenada', 'antigua', 'dominica', 'bolivia', 'paraguay', 'uruguay', 'guyana', 'suriname'],
-  Europe: ['europe', 'ukraine', 'russia', 'germany', 'france', 'united kingdom', 'uk', 'italy', 'spain', 'poland', 'portugal', 'netherlands', 'belgium', 'sweden', 'norway', 'greece', 'romania'],
-  'Middle East': ['middle east', 'israel', 'palestine', 'iran', 'iraq', 'syria', 'saudi arabia', 'yemen', 'lebanon', 'jordan', 'turkey', 'qatar', 'kuwait', 'uae', 'united arab emirates'],
-  Asia: ['asia', 'china', 'japan', 'india', 'korea', 'vietnam', 'philippines', 'indonesia', 'pakistan', 'afghanistan', 'thailand', 'malaysia', 'bangladesh'],
-  Africa: ['africa', 'nigeria', 'egypt', 'kenya', 'south africa', 'ethiopia', 'sudan', 'congo', 'somalia', 'ghana', 'morocco', 'uganda'],
+  Americas: ['america', 'united states', 'usa', 'u.s.', 'dc', 'washington dc', 'washington, dc', 'washington, d.c.', 'district of columbia', 'canada', 'mexico', 'brazil', 'argentina', 'colombia', 'chile', 'peru', 'venezuela', 'ecuador', 'cuba', 'jamaica', 'guatemala', 'belize', 'el salvador', 'honduras', 'nicaragua', 'costa rica', 'panama', 'haiti', 'dominican republic', 'puerto rico', 'bahamas', 'trinidad', 'barbados', 'saint lucia', 'grenada', 'antigua', 'dominica', 'bolivia', 'paraguay', 'uruguay', 'guyana', 'suriname', 'bermuda', 'greenland', 'aruba', 'curacao'],
+  Europe: ['europe', 'ukraine', 'russia', 'germany', 'france', 'united kingdom', 'uk', 'italy', 'spain', 'poland', 'portugal', 'netherlands', 'belgium', 'sweden', 'norway', 'greece', 'romania', 'finland', 'denmark', 'switzerland', 'austria', 'ireland', 'iceland', 'czech republic', 'slovakia', 'hungary', 'bulgaria', 'serbia', 'croatia', 'bosnia', 'albania', 'slovenia', 'lithuania', 'latvia', 'estonia', 'luxembourg', 'malta', 'cyprus', 'moldova', 'belarus', 'montenegro', 'macedonia', 'kosovo', 'monaco', 'liechtenstein', 'san marino', 'vatican', 'andorra'],
+  'Middle East': ['middle east', 'israel', 'palestine', 'iran', 'iraq', 'syria', 'saudi arabia', 'yemen', 'lebanon', 'jordan', 'turkey', 'qatar', 'kuwait', 'uae', 'united arab emirates', 'oman', 'bahrain'],
+  Asia: ['asia', 'china', 'japan', 'india', 'korea', 'vietnam', 'philippines', 'indonesia', 'pakistan', 'afghanistan', 'thailand', 'malaysia', 'bangladesh', 'sri lanka', 'nepal', 'bhutan', 'myanmar', 'cambodia', 'laos', 'mongolia', 'taiwan', 'hong kong', 'singapore', 'brunei', 'kazakhstan', 'uzbekistan', 'turkmenistan', 'kyrgyzstan', 'tajikistan', 'maldives', 'timor-leste'],
+  Africa: ['africa', 'nigeria', 'egypt', 'kenya', 'south africa', 'ethiopia', 'sudan', 'congo', 'somalia', 'ghana', 'morocco', 'uganda', 'algeria', 'tunisia', 'libya', 'mali', 'niger', 'chad', 'senegal', 'ivory coast', "cote d'ivoire", 'cameroon', 'angola', 'mozambique', 'zimbabwe', 'zambia', 'tanzania', 'rwanda', 'burundi', 'botswana', 'namibia', 'gabon', 'guinea', 'sierra leone', 'liberia', 'benin', 'togo', 'burkina faso', 'malawi', 'madagascar', 'eritrea', 'djibouti', 'gambia', 'mauritania', 'lesotho', 'eswatini', 'swaziland', 'central african republic'],
+}
+// Plain .includes() false-positives whenever a short keyword is itself a
+// substring of an unrelated word ("mali" inside "Malibu", "uk" inside
+// "Duke's Ferry") — confirmed as a real risk once the lists above got long
+// enough to include short, common-letter-sequence country names. This
+// requires a non-letter (or start/end of string) on both sides of the
+// match instead, without relying on regex lookbehind support.
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const keywordRegexCache: Record<string, RegExp> = {}
+function matchesKeyword(text: string, keyword: string): boolean {
+  if (!keywordRegexCache[keyword]) {
+    keywordRegexCache[keyword] = new RegExp(`(?:^|[^a-z])${escapeRegExp(keyword)}(?:$|[^a-z])`)
+  }
+  return keywordRegexCache[keyword].test(text)
 }
 const CATEGORIES = ['Justice', 'Politics', 'Economy', 'Environment', 'Conflict/Crisis', 'Entertainment', 'Sports']
 // Reports store category as the lowercase code chosen on upload (see
@@ -66,9 +88,9 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
   const { user, loading: authLoading } = useAuth()
 
   const matchName = (l: string) => (l || '').toLowerCase()
-  const matchesAnyRegion = (r: any) => REGIONS.some(reg => REGION_KEYWORDS[reg]?.some(k => matchName(r.location_name).includes(k)))
+  const matchesAnyRegion = (r: any) => REGIONS.some(reg => REGION_KEYWORDS[reg]?.some(k => matchesKeyword(matchName(r.location_name), k)))
   const reportsForGroup = (group: string) => groupBy === 'location'
-    ? (group === 'Other' ? reports.filter(r => !matchesAnyRegion(r)) : reports.filter(r => REGION_KEYWORDS[group]?.some(k => matchName(r.location_name).includes(k))))
+    ? (group === 'Other' ? reports.filter(r => !matchesAnyRegion(r)) : reports.filter(r => REGION_KEYWORDS[group]?.some(k => matchesKeyword(matchName(r.location_name), k))))
     : reports.filter(r => CATEGORY_LABELS[r.category] === group)
   // A report whose location text doesn't match any region's keywords (an
   // unusual free-typed value like "DC" instead of "Washington, DC, United
