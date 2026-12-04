@@ -458,12 +458,29 @@ footer link.
   Service, Privacy Policy, and Reporter & Contributor Agreement intros were
   also updated to name the real operating entity, across all 6 languages
   each (18 files) — not just the English source, consistent with how every
-  other translated-document change this engagement has been handled.
-- **DMCA takedown notices currently go to `vozitnews@gmail.com`**, same as
-  every other policy page — the page itself notes Jerry should still
-  register an official DMCA agent at copyright.gov ($6 fee) for full Section
-  512 safe-harbor protection; that's a real action only he can take, not
-  something this build could do for him.
+  other translated-document change this engagement has been handled. The
+  remaining 8 English-only policy pages (moderation, cookies, dmca, refunds,
+  accessibility, law-enforcement, safety, ofac) were also given the same
+  disclosure, as a short line under "Last updated" on each page (same style
+  as the updated-date text) — these pages don't have translated versions,
+  so there's nothing further to do there.
+- **RESOLVED 2026-12-03 — real Designated Copyright Agent info added to
+  `/policies/dmca`.** Jerry provided his actual registered-agent details
+  (name, VozIt!, LLC, a Rockville, MD mailing address, phone, and the
+  existing `vozitnews@gmail.com`), added as a highlighted contact card on
+  the page per a pasted spec. The page also now cites the specific DMCA
+  subsections (§512(c)(2) agent designation, §512(c)(3) notice elements,
+  §512(f) misrepresentation liability, §512(g)(3) counter-notice elements
+  with a District of Maryland jurisdiction fallback for non-US complainants,
+  §512(i) repeat-infringer policy) and carries an explicit "Effective date:
+  December 3, 2026" instead of the old generic "Last updated." **`/dmca`
+  and `/copyright` now both redirect (permanent, via `next.config.js`) to
+  the real page at `/policies/dmca`** — kept as the one canonical URL,
+  consistent with every other policy page living under `/policies/*`,
+  rather than duplicating this content at a second URL that could drift
+  out of sync later. The homepage footer's DMCA link was also moved next
+  to Terms/Privacy (previously sat after Cookies) and relabeled
+  "DMCA / Copyright" for visibility, per the same spec.
 - All contact points across every policy page use the one real working
   inbox (`vozitnews@gmail.com`) rather than inventing addresses like
   `legal@vozit.com` or `licensing@vozit.com` that don't exist and would
@@ -505,10 +522,10 @@ footer link.
   refund/expire/cancel logic). The ToS section says "contact us" for this
   deliberately, rather than describing an automated process that doesn't
   exist yet.
-- **Not done, and explicitly blocked**: a "real business details" disclosure
-  (registered legal entity name/address) can't be truthfully published
-  since VozIt isn't incorporated yet — see the incorporation item in
-  memory. Can't be worked around with a web page.
+- **RESOLVED 2026-11-30** — the "real business details" disclosure
+  (registered legal entity name) is now published across all policy pages;
+  see the incorporation note above. Still not added anywhere: a registered
+  business *address* — VozIt hasn't given me one to publish.
 - **Not done, needs a real audit pass, not a document**: color contrast and
   keyboard navigation across the site weren't verified as part of this
   pass — spot-checked image alt text looked fine but wasn't exhaustively
