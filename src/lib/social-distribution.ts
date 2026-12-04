@@ -278,6 +278,15 @@ export async function postToInstagram(params: {
       }
     )
     const published = await publishRes.json()
+    // The response was never actually checked for success before — a failed
+    // media_publish call (Meta still returns 200 with an {error:...} body,
+    // not an HTTP error status) was silently reported as a successful post
+    // with postUrl "https://instagram.com/reel/undefined", since published.id
+    // didn't exist. Confirmed directly: a real test showed "success" in our
+    // own log with that exact broken URL, and nothing actually appeared on
+    // Instagram.
+    if (published.error) throw new Error(published.error.message)
+    if (!published.id) throw new Error(`Instagram media_publish returned no post id: ${JSON.stringify(published)}`)
 
     return {
       platform: 'instagram',
