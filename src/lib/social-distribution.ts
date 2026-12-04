@@ -4,7 +4,7 @@
 // Tracks views, engagement, and revenue attribution per platform
 
 import crypto from 'crypto'
-import { pollContainerStatus } from './instagram-api'
+import { pollContainerStatus, describeGraphError } from './instagram-api'
 
 export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x' | 'telegram'
 
@@ -259,7 +259,7 @@ export async function postToInstagram(params: {
       }
     )
     const container = await containerRes.json()
-    if (container.error) throw new Error(container.error.message)
+    if (container.error) throw new Error(describeGraphError(container.error))
 
     // 2. Wait for processing to actually finish before publishing — a
     // fixed sleep either wastes time on a short clip or isn't long enough
@@ -285,7 +285,7 @@ export async function postToInstagram(params: {
     // didn't exist. Confirmed directly: a real test showed "success" in our
     // own log with that exact broken URL, and nothing actually appeared on
     // Instagram.
-    if (published.error) throw new Error(published.error.message)
+    if (published.error) throw new Error(describeGraphError(published.error))
     if (!published.id) throw new Error(`Instagram media_publish returned no post id: ${JSON.stringify(published)}`)
 
     return {

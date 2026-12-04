@@ -10,6 +10,18 @@
 
 const GRAPH_API_VERSION = 'v21.0'
 
+// Meta's Graph API error objects often carry their real diagnostic detail
+// in error_user_msg/error_subcode/fbtrace_id, not the top-level `message` —
+// confirmed directly: a real failed Reels publish logged nothing more
+// useful than the single word "Fatal" before this, with no way to tell
+// what actually went wrong without this extra detail.
+export function describeGraphError(error: { message?: string; error_user_msg?: string; error_user_title?: string; code?: number; error_subcode?: number; type?: string; fbtrace_id?: string }): string {
+  const parts = [error.error_user_title, error.error_user_msg, error.message].filter(Boolean)
+  const main = parts.length ? parts.join(' — ') : 'Unknown Graph API error'
+  const meta = [error.type, error.code != null ? `code ${error.code}` : null, error.error_subcode != null ? `subcode ${error.error_subcode}` : null, error.fbtrace_id ? `trace ${error.fbtrace_id}` : null].filter(Boolean).join(', ')
+  return meta ? `${main} (${meta})` : main
+}
+
 // Exchanges either a short-lived (1hr) token for a long-lived (60-day) one,
 // or a still-valid long-lived token for a fresh 60-day one — Meta uses the
 // exact same endpoint/grant type for both; the only difference is which
@@ -48,7 +60,7 @@ export async function pollContainerStatus(
     try {
       const res = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${containerId}?fields=status_code&access_token=${accessToken}`)
       const data = await res.json()
-      if (data.error) return { ready: false, error: data.error.message }
+      if (data.error) return { ready: false, error: describeGraphError(data.error) }
       if (data.status_code === 'FINISHED') return { ready: true }
       if (data.status_code === 'ERROR') return { ready: false, error: 'Instagram reported the container failed processing' }
       // IN_PROGRESS / EXPIRED(not yet reached) / PUBLISHED — keep polling
