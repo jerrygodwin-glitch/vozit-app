@@ -297,6 +297,7 @@ export async function processVideoWatermark(params: {
   reporterTimezone?: string // reports.reporter_timezone — renders that date in the reporter's own local time instead of UTC
 }): Promise<{
   watermarkedUrl: string
+  telegramUrl?: string // a smaller re-encode, only present when the worker needed one to fit Telegram's 50MB cap
   success: boolean
   error?: string
 }> {
@@ -334,7 +335,7 @@ export async function processVideoWatermark(params: {
     if (!res.ok || !data.watermarkedUrl) {
       return { watermarkedUrl: '', success: false, error: data.error || `Worker returned ${res.status}` }
     }
-    return { watermarkedUrl: data.watermarkedUrl, success: true }
+    return { watermarkedUrl: data.watermarkedUrl, telegramUrl: data.telegramUrl, success: true }
   } catch (e: any) {
     return { watermarkedUrl: '', success: false, error: e.message }
   }

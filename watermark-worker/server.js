@@ -568,6 +568,46 @@ app.post('/process', async (req, res) => {
 
     const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath)
 
+    // 5b. Telegram's Bot API hard-rejects any upload over 50MB — confirmed
+    // directly: two separate real reports (83s and 90s+, nothing unusually
+    // long) both landed over that line and failed with "Request Entity Too
+    // Large." File size here tracks footage complexity more than duration
+    // (a fixed crf targets quality, not size), so there's no safe duration
+    // cutoff to enforce instead — this has to check the actual encoded
+    // size. When it's over a 48MB safety margin, re-encode a second copy
+    // at a bitrate computed to actually fit the cap (a fixed lower crf
+    // would still vary by content and could land over 50MB again on busy
+    // footage) and use that just for Telegram, leaving the original
+    // (better-quality) file untouched for every other platform.
+    const TELEGRAM_SAFE_BYTES = 48 * 1024 * 1024
+    let telegramUrl = null
+    if (fileBuffer.length > TELEGRAM_SAFE_BYTES) {
+      const telegramPath = path.join(workDir, 'telegram.mp4')
+      const audioBitrateBps = 128_000
+      const targetTotalBitrateBps = Math.floor((TELEGRAM_SAFE_BYTES * 8) / videoDuration)
+      const targetVideoBitrateBps = Math.max(300_000, targetTotalBitrateBps - audioBitrateBps)
+      await execFileAsync('ffmpeg', [
+        '-y', '-i', outputPath,
+        '-c:v', 'libx264', '-preset', 'veryfast',
+        '-b:v', String(targetVideoBitrateBps), '-maxrate', String(Math.round(targetVideoBitrateBps * 1.2)), '-bufsize', String(targetVideoBitrateBps * 2),
+        '-pix_fmt', 'yuv420p', '-level', '4.2',
+        '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+        '-movflags', '+faststart',
+        telegramPath,
+      ], { timeout: 600_000, maxBuffer: 1024 * 1024 * 20 })
+
+      const telegramBuffer = await fs.readFile(telegramPath)
+      const telegramStoragePath = `watermarked/telegram-${reportId}-${Date.now()}.mp4`
+      const { error: telegramUploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(telegramStoragePath, telegramBuffer, { contentType: 'video/mp4', upsert: true })
+      if (telegramUploadError) {
+        console.error('[watermark-worker] Telegram-specific compression upload failed — Telegram distribution will be skipped for this report', reportId, telegramUploadError.message)
+      } else {
+        telegramUrl = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(telegramStoragePath).data.publicUrl
+      }
+    }
+
     // 6. Write the result straight to the report row ourselves, instead of
     // relying solely on the caller (mux-webhook.ts) to do it after getting
     // our HTTP response back. A full job here can take minutes — if the
@@ -582,11 +622,12 @@ app.post('/process', async (req, res) => {
     const { error: dbError } = await supabase.from('reports').update({
       watermarked_url: pub.publicUrl,
       watermark_applied: true,
+      telegram_watermarked_url: telegramUrl,
     }).eq('id', reportId)
     if (dbError) console.error('[watermark-worker] uploaded file but failed to update report row', reportId, dbError)
 
-    console.log('[watermark-worker] processing succeeded', reportId, pub.publicUrl)
-    res.json({ success: true, watermarkedUrl: pub.publicUrl })
+    console.log('[watermark-worker] processing succeeded', reportId, pub.publicUrl, telegramUrl ? `(+ telegram copy: ${telegramUrl})` : '')
+    res.json({ success: true, watermarkedUrl: pub.publicUrl, telegramUrl: telegramUrl || undefined })
   } catch (e) {
     console.error('[watermark-worker] processing failed', reportId, e)
     res.status(500).json({ success: false, error: e.message })

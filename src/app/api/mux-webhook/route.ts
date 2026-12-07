@@ -367,6 +367,7 @@ export async function POST(req: NextRequest) {
           return supabase.from('reports').update({
             watermarked_url: result.watermarkedUrl,
             watermark_applied: true,
+            telegram_watermarked_url: result.telegramUrl || null,
           }).eq('id', report.id).then(() => result)
         }
         // processVideoWatermark() catches its own errors and returns
@@ -384,6 +385,7 @@ export async function POST(req: NextRequest) {
           description: report.what || report.title,
           playbackId: report.playback_id,
           watermarkedUrl: result?.success ? result.watermarkedUrl : undefined,
+          telegramUrl: result?.success ? result.telegramUrl : undefined,
           locationName: report.location_name,
           location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
           reporterUsername: (report.user as any)?.username || 'reporter',

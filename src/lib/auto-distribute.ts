@@ -120,6 +120,7 @@ export async function autoDistributeToVozItChannels(params: {
   description: string
   playbackId: string
   watermarkedUrl?: string
+  telegramUrl?: string // a smaller re-encode produced only when watermarkedUrl came out over Telegram's 50MB bot-upload cap
   locationName?: string
   location?: { lat: number; lng: number }
   reporterUsername: string
@@ -243,13 +244,17 @@ export async function autoDistributeToVozItChannels(params: {
     results.push(r)
   }
 
-  // Telegram — post as a video message in the channel
+  // Telegram — post as a video message in the channel. Uses the
+  // Telegram-specific compressed copy when one exists (the main
+  // watermarked file came out over the Bot API's 50MB upload cap) —
+  // confirmed directly as a real, recurring failure otherwise
+  // ("Request Entity Too Large") on ordinary, not-unusually-long reports.
   if (accounts.telegram.enabled) {
     const r = await postToTelegram({
       botToken: accounts.telegram.botToken,
       channelUsername: accounts.telegram.channelUsername,
       caption: description,
-      videoUrl,
+      videoUrl: params.telegramUrl || videoUrl,
     })
     results.push(r)
   }
