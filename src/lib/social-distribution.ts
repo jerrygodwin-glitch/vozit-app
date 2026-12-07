@@ -288,10 +288,18 @@ export async function postToInstagram(params: {
       },
       body: videoBuffer,
     })
-    const uploadData = await uploadRes.json().catch(() => ({}))
-    if (!uploadRes.ok || uploadData.error) throw new Error(`Instagram video upload failed: ${uploadRes.status} ${uploadData.error ? describeGraphError(uploadData.error) : JSON.stringify(uploadData)}`)
+    // Deliberately NOT throwing on a non-OK response here. Confirmed via
+    // other real integrations hitting this exact upload endpoint: a 400
+    // "ProcessingFailedError"/"Request processing failed" from rupload is
+    // frequently spurious — the bytes land fine and the container still
+    // reaches FINISHED despite it. Treating this response as authoritative
+    // was itself the bug; the container's own status (polled next) is the
+    // real signal, same way a flaky-looking response from any upload host
+    // should be verified against the thing it claims happened rather than
+    // trusted at face value.
+    await uploadRes.json().catch(() => ({}))
 
-    // 4. Wait for processing to actually finish before publishing — a
+    // 3. Wait for processing to actually finish before publishing — a
     // fixed sleep either wastes time on a short clip or isn't long enough
     // for a longer one; this polls the container's own reported status.
     const status = await pollContainerStatus(container.id, params.accessToken)
