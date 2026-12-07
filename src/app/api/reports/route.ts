@@ -105,7 +105,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { title, who, what, where_text, when_happened, why, location_name, location_lat, location_lng, mux_upload_id, content_hash, update_to_report_id, category, assignment_id, bearing_degrees, altitude_meters, tilt_degrees, roll_degrees, transcript } = body
+    const { title, who, what, where_text, when_happened, why, location_name, location_lat, location_lng, mux_upload_id, content_hash, update_to_report_id, category, assignment_id, bearing_degrees, altitude_meters, tilt_degrees, roll_degrees, transcript, timezone } = body
+
+    // Validate against Intl itself rather than a regex — an invalid IANA
+    // name here wouldn't fail loudly, it'd just make the watermark worker's
+    // Intl.DateTimeFormat call throw later, in a background job with no
+    // user watching. Store null instead of a bad value; the worker already
+    // falls back to UTC when this column is null.
+    let reporterTimezoneClean: string | null = null
+    if (typeof timezone === 'string' && timezone.length < 100) {
+      try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); reporterTimezoneClean = timezone } catch {}
+    }
 
     if (!title) return NextResponse.json({ error: 'Title required' }, { status: 400 })
 
@@ -226,6 +236,7 @@ export async function POST(req: NextRequest) {
       altitude_meters: altitude_meters ?? null,
       tilt_degrees: tilt_degrees ?? null,
       roll_degrees: roll_degrees ?? null,
+      reporter_timezone: reporterTimezoneClean,
       weather_data: weatherData,
       transcript: transcript ? sanitizeInput(transcript, 5000) : null,
       mux_upload_id: mux_upload_id || null,

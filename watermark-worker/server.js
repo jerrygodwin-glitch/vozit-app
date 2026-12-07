@@ -43,14 +43,26 @@ const FONT_ITALIC = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf'
 const TIER_LABELS = { starter: 'Starter', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' }
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// Calendar date only (not time-of-day), so a UTC-vs-local mismatch only
-// risks being off by one day right at midnight — an acceptable tradeoff
-// for a display label, unlike the GPS/bearing/tilt telemetry elsewhere in
-// this app which must always be device-sourced.
-function formatDateLabel(iso) {
+// Calendar date only (not time-of-day). Renders in the reporter's own
+// device timezone when known (reports.reporter_timezone, passed through as
+// timezone below) — confirmed directly as a real bug otherwise: a capture
+// at 11:34 PM US Eastern showed up as the NEXT calendar day on the burned-
+// in banner, because this previously always used UTC regardless of where
+// the reporter actually was. Falls back to UTC for older reports captured
+// before that column existed, or if the stored value is somehow invalid —
+// same "off by at most one day near midnight" tradeoff as before, not a
+// new risk.
+function formatDateLabel(iso, timezone) {
   if (!iso) return ''
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
+  if (timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, month: 'short', day: 'numeric', year: 'numeric' }).formatToParts(d)
+      const get = (type) => parts.find(p => p.type === type)?.value || ''
+      return `${get('month')} ${get('day')}, ${get('year')}`
+    } catch {}
+  }
   return `${MONTH_LABELS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
 }
 
@@ -75,7 +87,7 @@ app.post('/process', async (req, res) => {
     return res.status(500).json({ error: 'Worker missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY' })
   }
 
-  const { reportId, playbackId, username, tier, duration, title, transcript, location, capturedAt } = req.body || {}
+  const { reportId, playbackId, username, tier, duration, title, transcript, location, capturedAt, reporterTimezone } = req.body || {}
   const videoDuration = Number(duration) || 90
 
   if (!reportId || !playbackId) {
@@ -279,7 +291,7 @@ app.post('/process', async (req, res) => {
       const line1 = fitLine(`RAW FOOTAGE\\: ${safeTitle0}`, line1FontSize)
 
       const safeLocation = String(location || '').replace(/['":,\\]/g, '').slice(0, 60)
-      const dateLabel = formatDateLabel(capturedAt)
+      const dateLabel = formatDateLabel(capturedAt, reporterTimezone)
       const line2Raw = [safeLocation, dateLabel].filter(Boolean).join(' · ')
       const line2 = line2Raw ? fitLine(line2Raw, line2FontSize) : ''
 

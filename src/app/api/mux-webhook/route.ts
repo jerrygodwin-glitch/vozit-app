@@ -314,7 +314,7 @@ export async function POST(req: NextRequest) {
 
       const { data: report } = await supabase
         .from('reports')
-        .select('id, user_id, title, what, transcript, status, location_name, location_lat, location_lng, playback_id, duration_seconds, created_at, user:users(username, tier)')
+        .select('id, user_id, title, what, transcript, status, location_name, location_lat, location_lng, playback_id, duration_seconds, created_at, reporter_timezone, user:users(username, tier)')
         .eq('mux_asset_id', assetId)
         .single()
 
@@ -360,6 +360,7 @@ export async function POST(req: NextRequest) {
           transcript: report.transcript || '',
           location: bannerLocation,
           capturedAt: report.created_at,
+          reporterTimezone: report.reporter_timezone || undefined,
         })
       })().then(result => {
         if (result.success) {

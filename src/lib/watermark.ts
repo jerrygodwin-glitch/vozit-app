@@ -294,6 +294,7 @@ export async function processVideoWatermark(params: {
   transcript?: string  // reporter's own Whisper transcript — burned in as captions, if present
   location?: string    // report's location_name — shown under the title banner
   capturedAt?: string  // report's created_at — formatted into the date shown under the title banner
+  reporterTimezone?: string // reports.reporter_timezone — renders that date in the reporter's own local time instead of UTC
 }): Promise<{
   watermarkedUrl: string
   success: boolean
@@ -322,6 +323,7 @@ export async function processVideoWatermark(params: {
         transcript: params.transcript || '',
         location: params.location || '',
         capturedAt: params.capturedAt || '',
+        reporterTimezone: params.reporterTimezone || '',
       }),
       // Burning in a ~90s clip takes real time — give it room rather than
       // timing out a legitimately-still-running job.

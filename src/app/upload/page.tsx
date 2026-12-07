@@ -271,6 +271,15 @@ async function submitReport(){
         ai_tags:aiSuggestion?.tags||[],
         update_to_report_id:updateToReportId||undefined,
         mux_upload_id,
+        // Device-sourced, same as the GPS/bearing/altitude/tilt fields above —
+        // the watermark worker burns this report's date into the video banner,
+        // and without the reporter's own timezone it was forced to use the
+        // server's UTC clock, which reads as the wrong calendar day for any
+        // capture within a few hours of midnight UTC (confirmed directly: a
+        // real 11:34 PM Eastern capture showed up one day ahead on the burned-
+        // in stamp). Already computed above for the ai-analyze call; this is
+        // the one place it actually gets persisted.
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
     })
     const d=await r.json()
