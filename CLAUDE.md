@@ -481,10 +481,21 @@ footer link.
   out of sync later. The homepage footer's DMCA link was also moved next
   to Terms/Privacy (previously sat after Cookies) and relabeled
   "DMCA / Copyright" for visibility, per the same spec.
-- All contact points across every policy page use the one real working
-  inbox (`vozitnews@gmail.com`) rather than inventing addresses like
-  `legal@vozit.com` or `licensing@vozit.com` that don't exist and would
-  bounce.
+- **UPDATED 2026-12-06 — contact emails split across every policy/contact
+  page.** Jerry set up real inboxes under the vozit.net domain
+  (`support@vozit.net`, `licensing@vozit.net`), replacing the old single
+  `vozitnews@gmail.com` catch-all everywhere it appeared. General
+  contact/support mentions (every policy page's "Contact us," the DMCA
+  agent card, `/contact`'s general/press/report-a-problem/privacy-legal
+  sections) now use `support@vozit.net`. Anything specifically about
+  licensing (the Media Licensing Agreement's contact line, the Licensing
+  page's "Contact licensing team" CTA, `/contact`'s "Licensing a report"
+  section, `/api/licensing`'s two `contact` response fields) now uses
+  `licensing@vozit.net`. The Refund Policy's contact line stayed on
+  `support@vozit.net` — it covers both licensing purchases and assignment
+  funding, not licensing specifically. Terms/Privacy/Reporter &
+  Contributor Agreement's shared "Contact us" line (`PolicyPage.tsx`)
+  also moved to `support@vozit.net`.
 - **Privacy Policy explicitly names every processor** that touches user data —
   Supabase, Mux, Stripe, Hive, **Anthropic/Claude** (5W analysis + translation;
   states it isn't used to train models, per Anthropic's own API terms),

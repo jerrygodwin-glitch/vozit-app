@@ -53,7 +53,7 @@ export default function DmcaPage() {
           <div style={S.agentRow}><span style={S.agentLabel}>Organization</span><span>VozIt!, LLC</span></div>
           <div style={S.agentRow}><span style={S.agentLabel}>Mailing Address</span><span>15320 Georgian Square Court, Rockville, MD 20853</span></div>
           <div style={S.agentRow}><span style={S.agentLabel}>Phone</span><span>301-408-8265</span></div>
-          <div style={S.agentRow}><span style={S.agentLabel}>Email</span><a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a></div>
+          <div style={S.agentRow}><span style={S.agentLabel}>Email</span><a href="mailto:support@vozit.net" style={{ color: '#0a8fe8' }}>support@vozit.net</a></div>
         </div>
 
         <h2 style={S.h2}>How to submit a DMCA takedown notice</h2>

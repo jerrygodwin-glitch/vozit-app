@@ -25,28 +25,28 @@ export default function ContactPage() {
           VozIt! is a citizen journalism platform — reporters capture and share
           eyewitness video, and viewers read, watch, and support that reporting. If
           you have a question, a concern, or something to report, reach us at{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>{' '}
+          <a href="mailto:support@vozit.net" style={S.email}>support@vozit.net</a>{' '}
           and we'll get back to you.
         </p>
 
         <h2 style={S.h2}>General questions</h2>
         <p style={S.p}>
           Questions about how VozIt works, your account, or reporting — email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>.
+          <a href="mailto:support@vozit.net" style={S.email}>support@vozit.net</a>.
         </p>
 
         <h2 style={S.h2}>Press &amp; media</h2>
         <p style={S.p}>
           Working on a story about citizen journalism or VozIt itself? We're happy to
           talk — email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>.
+          <a href="mailto:support@vozit.net" style={S.email}>support@vozit.net</a>.
         </p>
 
         <h2 style={S.h2}>Licensing a report</h2>
         <p style={S.p}>
           For questions about licensing footage you've seen on VozIt, see our{' '}
           <a href="/licensing" style={S.email}>Licensing</a> page, or email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>{' '}
+          <a href="mailto:licensing@vozit.net" style={S.email}>licensing@vozit.net</a>{' '}
           directly.
         </p>
 
@@ -54,7 +54,7 @@ export default function ContactPage() {
         <p style={S.p}>
           Found a bug, a safety concern, or content that violates our guidelines?
           Email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>{' '}
+          <a href="mailto:support@vozit.net" style={S.email}>support@vozit.net</a>{' '}
           with as much detail as you can — a link to the report, a screenshot, or
           what you were doing when the issue happened all help us track it down.
         </p>
@@ -64,7 +64,7 @@ export default function ContactPage() {
           For questions about your data or our policies, see our{' '}
           <a href="/privacy" style={S.email}>Privacy Policy</a> and{' '}
           <a href="/terms" style={S.email}>Terms of Service</a>, or email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={S.email}>vozitnews@gmail.com</a>.
+          <a href="mailto:support@vozit.net" style={S.email}>support@vozit.net</a>.
         </p>
       </div>
       <Nav />

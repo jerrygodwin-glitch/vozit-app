@@ -68,7 +68,7 @@ export default function SafetyPage() {
         <h2 style={S.h2}>Contact us</h2>
         <p style={S.p}>
           Questions about this page: email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a>.
+          <a href="mailto:support@vozit.net" style={{ color: '#0a8fe8' }}>support@vozit.net</a>.
           See the full{' '}
           <a href="/policies" style={{ color: '#0a8fe8' }}>Terms and Policies</a> page
           for everything else.

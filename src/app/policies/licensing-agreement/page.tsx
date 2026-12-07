@@ -138,7 +138,7 @@ export default function LicensingAgreementPage() {
         <h2 style={S.h2}>Contact us</h2>
         <p style={S.p}>
           Licensing questions: email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a>.
+          <a href="mailto:licensing@vozit.net" style={{ color: '#0a8fe8' }}>licensing@vozit.net</a>.
           See the full{' '}
           <a href="/policies" style={{ color: '#0a8fe8' }}>Terms and Policies</a> page
           for everything else.

@@ -57,7 +57,7 @@ export default function AccessibilityPage() {
         <p style={S.p}>
           If you run into something that doesn't work well with a screen reader,
           keyboard navigation, or another assistive technology, email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a>{' '}
+          <a href="mailto:support@vozit.net" style={{ color: '#0a8fe8' }}>support@vozit.net</a>{' '}
           with what you ran into and where, and we'll work to fix it. See the full{' '}
           <a href="/policies" style={{ color: '#0a8fe8' }}>Terms and Policies</a> page
           for everything else.

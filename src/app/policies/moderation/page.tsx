@@ -117,7 +117,7 @@ export default function ModerationPolicyPage() {
           If your report was removed and you believe that was a mistake, or you
           spot an error in a published report (wrong location, outdated
           footage, a factual mistake in the 5W summary), email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a>{' '}
+          <a href="mailto:support@vozit.net" style={{ color: '#0a8fe8' }}>support@vozit.net</a>{' '}
           with the report link and what you believe is wrong. We review every
           correction request.
         </p>

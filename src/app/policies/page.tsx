@@ -108,7 +108,7 @@ export default function PoliciesPage() {
         <p style={S.note}>
           More policy documents will appear here as they're published. Questions
           about any of these? Email{' '}
-          <a href="mailto:vozitnews@gmail.com" style={{ color: '#0a8fe8' }}>vozitnews@gmail.com</a>.
+          <a href="mailto:support@vozit.net" style={{ color: '#0a8fe8' }}>support@vozit.net</a>.
         </p>
       </div>
       <Nav />
