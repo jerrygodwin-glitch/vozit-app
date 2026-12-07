@@ -240,18 +240,33 @@ export async function postToInstagram(params: {
   location?: { lat: number; lng: number }
 }): Promise<DistributionResult> {
   try {
-    // 1. Create media container (Reels)
+    // 1. Create a resumable-upload container (Reels). Previously used
+    // video_url, asking Meta's own servers to fetch the file from
+    // Supabase's storage domain — confirmed as the likely cause of a real,
+    // repeated failure: every test post reached container status FINISHED
+    // but then failed at the final publish step with error_subcode
+    // 2207085 ("Fatal"/"Generic Internal Error"), exactly the documented
+    // signature of Meta's video_url fetch failing against an unverified
+    // source domain in other integrations hitting this same code. TikTok
+    // and X both already sidestep this by uploading raw bytes directly
+    // instead of asking the platform to pull the URL themselves — this
+    // brings Instagram in line with that same pattern.
+    const videoRes = await fetch(params.videoUrl)
+    if (!videoRes.ok) throw new Error(`Could not download video: ${videoRes.status}`)
+    const videoBuffer = Buffer.from(await videoRes.arrayBuffer())
+    const videoSize = videoBuffer.length
+
     // Instagram captions aren't clickable text either (same story as
     // TikTok — the real paths are the bio link or a link sticker on the
     // video), but the caption previously had no URL at all, not even as
     // a reference. Fixed.
     const containerRes = await fetch(
-      `https://graph.facebook.com/v19.0/${params.igUserId}/media`, {
+      `https://graph.facebook.com/v21.0/${params.igUserId}/media`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           media_type: 'REELS',
-          video_url: params.videoUrl,
+          upload_type: 'resumable',
           caption: `${params.caption}\n\n📹 Full report: ${params.reportUrl}\nReported via @vozit_app #citizenjournalism #IWasThere`,
           access_token: params.accessToken,
           share_to_feed: true,
@@ -260,15 +275,30 @@ export async function postToInstagram(params: {
     )
     const container = await containerRes.json()
     if (container.error) throw new Error(describeGraphError(container.error))
+    if (!container.uri) throw new Error(`Instagram resumable container returned no upload uri: ${JSON.stringify(container)}`)
 
-    // 2. Wait for processing to actually finish before publishing — a
+    // 2. Upload the actual bytes to the session Meta just handed back —
+    // this is the step that replaces video_url entirely.
+    const uploadRes = await fetch(container.uri, {
+      method: 'POST',
+      headers: {
+        'Authorization': `OAuth ${params.accessToken}`,
+        'offset': '0',
+        'file_size': String(videoSize),
+      },
+      body: videoBuffer,
+    })
+    const uploadData = await uploadRes.json().catch(() => ({}))
+    if (!uploadRes.ok || uploadData.error) throw new Error(`Instagram video upload failed: ${uploadRes.status} ${uploadData.error ? describeGraphError(uploadData.error) : JSON.stringify(uploadData)}`)
+
+    // 4. Wait for processing to actually finish before publishing — a
     // fixed sleep either wastes time on a short clip or isn't long enough
     // for a longer one; this polls the container's own reported status.
     const status = await pollContainerStatus(container.id, params.accessToken)
     if (!status.ready) throw new Error(status.error || 'Instagram container never finished processing')
 
     const publishRes = await fetch(
-      `https://graph.facebook.com/v19.0/${params.igUserId}/media_publish`, {
+      `https://graph.facebook.com/v21.0/${params.igUserId}/media_publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
