@@ -68,22 +68,36 @@ export async function pollContainerStatus(
   const deadline = opts.deadline ?? (startedAt + intervalMs * maxAttempts)
 
   let attempts = 0
+  let lastVideoStatus: any = null
   // Always runs at least once (the check happens before the deadline is
   // ever tested), then keeps going only while there's still time left.
   while (true) {
     attempts++
     try {
-      const res = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${containerId}?fields=status_code&access_token=${accessToken}`)
+      // video_status (not just status_code) added deliberately — it's the
+      // only way to see whether the resumable upload actually delivered
+      // every byte (uploading_phase.bytes_transferred vs. the real file
+      // size) before processing even starts. Confirmed directly: multiple
+      // real uploads sat in IN_PROGRESS for 4+ minutes with no ERROR ever
+      // surfacing, which community reports elsewhere on this exact
+      // endpoint tie to an incomplete upload the container just waits on
+      // forever — status_code alone can't distinguish that from genuine,
+      // still-in-progress transcoding.
+      const res = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${containerId}?fields=status_code,video_status&access_token=${accessToken}`)
       const data = await res.json()
       if (data.error) return { ready: false, error: describeGraphError(data.error) }
+      if (data.video_status) lastVideoStatus = data.video_status
       if (data.status_code === 'FINISHED') return { ready: true }
-      if (data.status_code === 'ERROR') return { ready: false, error: 'Instagram reported the container failed processing' }
+      if (data.status_code === 'ERROR') return { ready: false, error: `Instagram reported the container failed processing${lastVideoStatus ? ` (video_status: ${JSON.stringify(lastVideoStatus)})` : ''}` }
       // IN_PROGRESS / EXPIRED(not yet reached) / PUBLISHED — keep polling
     } catch (e: any) {
       return { ready: false, error: e.message }
     }
     if (Date.now() >= deadline) break
     await new Promise(resolve => setTimeout(resolve, intervalMs))
+  }
+  if (lastVideoStatus) {
+    return { ready: false, error: `Container never reached FINISHED after ${attempts} check(s) over ~${Math.round((Date.now() - startedAt) / 1000)}s — last video_status: ${JSON.stringify(lastVideoStatus)}` }
   }
   return { ready: false, error: `Container never reached FINISHED after ${attempts} check(s) over ~${Math.round((Date.now() - startedAt) / 1000)}s` }
 }
