@@ -272,14 +272,24 @@ export async function postToInstagram(params: {
     } catch (e: any) {
       lastError = e.message
       const attemptElapsedMs = Date.now() - attemptStartedAt
-      // Only retry a FAST failure (the flaky-container pattern above,
-      // which now surfaces in seconds). A failure that took most of the
-      // deadline to appear was a genuine timeout/processing problem, not
-      // this intermittent provisioning issue — retrying that would just
-      // burn the little time left on an attempt unlikely to fare better.
-      const fastFailure = attemptElapsedMs < 30_000
-      if (attempt < MAX_ATTEMPTS && fastFailure) {
-        console.log(`[instagram] attempt ${attempt} failed fast (${Math.round(attemptElapsedMs / 1000)}s) — retrying with a new container: ${e.message}`)
+      // Confirmed directly as a real bug, not just a bad guess: judging
+      // "did this attempt fail fast" against a flat 30s threshold was
+      // wrong, because that threshold was being measured across the
+      // WHOLE attempt — including the time spent transmitting the full
+      // (tens-of-MB) video body to rupload.facebook.com, which alone can
+      // take well past 30s regardless of whether Meta's side ultimately
+      // accepts it. A real test confirmed this: the stored error recorded
+      // "[after 1 attempt(s)]" every time, meaning the retry branch never
+      // actually ran. What actually matters isn't how long THIS attempt
+      // took, it's whether there's realistically enough of the shared
+      // deadline left for another full attempt (container create +
+      // re-upload the same bytes + an immediate poll check) — so this now
+      // checks real remaining time instead of a flawed per-attempt guess.
+      const MIN_TIME_FOR_ANOTHER_ATTEMPT_MS = 45_000
+      const timeRemainingMs = params.pollDeadline ? params.pollDeadline - Date.now() : Infinity
+      const worthRetrying = timeRemainingMs > MIN_TIME_FOR_ANOTHER_ATTEMPT_MS
+      if (attempt < MAX_ATTEMPTS && worthRetrying) {
+        console.log(`[instagram] attempt ${attempt} failed after ${Math.round(attemptElapsedMs / 1000)}s (${Math.round(timeRemainingMs / 1000)}s left in budget) — retrying with a new container: ${e.message}`)
         continue
       }
       break
