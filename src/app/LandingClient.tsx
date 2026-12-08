@@ -24,6 +24,7 @@ const TABS = [
   { l: 'Assignments', h: '/assignments' },
   { l: 'Tasks', h: '/tasks' },
   { l: 'Licensing', h: '/licensing' },
+  { l: 'Why VozIt!', h: '#why-vozit' },
   { l: 'About', h: '#about' },
 ]
 const TC: any = { starter: { c: '#22C55E', l: 'Starter' }, silver: { c: '#64748B', l: 'Silver' }, gold: { c: '#CA8A04', l: 'Gold' }, platinum: { c: '#7C3AED', l: 'Platinum' } }
@@ -307,6 +308,51 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
         </div>
       </div>
 
+      {/* WHY VOZIT */}
+      <div id="why-vozit" style={{ padding: '48px 20px', background: '#fff', marginTop: 32 }}>
+        <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
+          <h2 style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>Why VozIt!</h2>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            VozIt grew out of a frustration. Its founder has lived and worked around the world and kept seeing the same thing: important events he witnessed went unreported, or got little accurate, lasting coverage. And when the cameras did show up, too often the reporter became the story instead of the events themselves.
+          </p>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            VozIt is the voice of the people. Voz means "voice" in Spanish.
+          </p>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            When you travel and want to know what's really happening locally, who do you ask? The cab driver. The shopkeeper on the corner. That's the view VozIt brings you.
+          </p>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            In a mobile majority society, nearly everyone carries a camera in their pocket, so anyone can be a witness to history. VozIt lets you go beyond legacy news outlets and hear straight from fellow citizen journalists: a raw, firsthand, street-level view of the world. People inform each other and decide for themselves what matters.
+          </p>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7 }}>
+            For the first time, the people who witness the news get to tell it, and get paid for it. When your video report earns revenue, you get a share.
+          </p>
+        </div>
+      </div>
+
+      {/* WHY VOZIT — HOW IT WORKS */}
+      <div style={{ padding: '48px 20px', background: '#f7f7f8' }}>
+        <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
+          <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>How it works</h3>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7 }}>
+            Every video report covers the 5 W's (Who, What, Where, When and Why), plus How for good measure. That simple format keeps each report informative, relevant and complete. Video reports run between 60 and 90 seconds. Sign off with "I WAS THERE" to confirm you saw the event yourself.
+          </p>
+        </div>
+      </div>
+
+      {/* WHY VOZIT — ABOUT THE FOUNDER */}
+      <div style={{ padding: '48px 20px', background: '#fff' }}>
+        <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
+          <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>About the Founder</h3>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            Jerry Godwin has lived and worked across Central and South America, Western and Eastern Europe, the Middle East, East Africa and Asia. That experience led him to found VOX Report, a proof of concept that grew to over 20,000 registered users around the world, and now VozIt.
+          </p>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7 }}>
+            Jerry's background is in entrepreneurship, investment banking and economic development. He holds a degree in aeronautical science and an MBA from the University of Maryland, and has completed post-graduate work at the Harvard Kennedy School.
+          </p>
+        </div>
+      </div>
+
       {/* ABOUT SECTION */}
       <div id="about" style={{ background: '#f7f7f8', padding: '48px 20px', marginTop: 32 }}>
         <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
@@ -385,7 +431,7 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
             <span style={{ color: '#fff', fontWeight: 700 }}>VozIt!</span>
           </div>
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            {[{ l: 'Feed', h: '/feed' }, { l: 'Assignments', h: '/assignments' }, { l: 'Licensing', h: '/licensing' }, { l: 'About', h: '#about' }, { l: 'Contact', h: '/contact' }, { l: 'Terms', h: '/terms' }, { l: 'Privacy', h: '/privacy' }, { l: 'DMCA / Copyright', h: '/policies/dmca' }, { l: 'Cookies', h: '/policies/cookies' }, { l: 'Safety', h: '/policies/safety' }, { l: 'All Policies', h: '/policies' }].map(t => (
+            {[{ l: 'Feed', h: '/feed' }, { l: 'Assignments', h: '/assignments' }, { l: 'Licensing', h: '/licensing' }, { l: 'Why VozIt!', h: '#why-vozit' }, { l: 'About', h: '#about' }, { l: 'Contact', h: '/contact' }, { l: 'Terms', h: '/terms' }, { l: 'Privacy', h: '/privacy' }, { l: 'DMCA / Copyright', h: '/policies/dmca' }, { l: 'Cookies', h: '/policies/cookies' }, { l: 'Safety', h: '/policies/safety' }, { l: 'All Policies', h: '/policies' }].map(t => (
               <a key={t.l} href={t.h} style={{ color: '#999', fontSize: 12 }}>{t.l}</a>
             ))}
           </div>
