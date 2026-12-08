@@ -262,7 +262,9 @@ export async function postToInstagram(params: {
   const videoBuffer = Buffer.from(await videoRes.arrayBuffer())
   const videoSize = videoBuffer.length
 
+  let attemptsMade = 0
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    attemptsMade = attempt
     const attemptStartedAt = Date.now()
     try {
       const result = await attemptInstagramPost({ ...params, videoBuffer, videoSize })
@@ -283,7 +285,12 @@ export async function postToInstagram(params: {
       break
     }
   }
-  return { platform: 'instagram', success: false, error: lastError, distributedAt: new Date().toISOString() }
+  // attemptsMade recorded directly in the stored error (not just a console
+  // log) deliberately — confirmed directly that relying on logs alone to
+  // verify "did it actually retry" was ambiguous (only one attempt's log
+  // line was visible even when the total request timing didn't rule out
+  // more having run). This makes it provable from the database alone.
+  return { platform: 'instagram', success: false, error: `${lastError} [after ${attemptsMade} attempt(s)]`, distributedAt: new Date().toISOString() }
 }
 
 async function attemptInstagramPost(params: {
