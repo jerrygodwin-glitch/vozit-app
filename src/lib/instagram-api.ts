@@ -49,14 +49,29 @@ export async function exchangeForLongLivedToken(
 // transcode a Reel before it can be published — a fixed sleep either wastes
 // time on short videos or isn't long enough for longer ones; this instead
 // checks the container's own reported state.
+//
+// `deadline` (an absolute Date.now()-style ms timestamp), when given, bounds
+// this by actual wall-clock time left rather than a fixed attempt count —
+// a caller sharing a hard time budget across several steps (see
+// autoDistributeToVozItChannels, which polls this from inside a 300s
+// Vercel function alongside 5 other platforms) can pass "whatever's really
+// left" instead of a guessed constant that's either too short on a slow
+// run or wastes time on a fast one. Falls back to the old fixed-attempts
+// behavior when no deadline is given.
 export async function pollContainerStatus(
   containerId: string, accessToken: string,
-  opts: { intervalMs?: number; maxAttempts?: number } = {}
+  opts: { intervalMs?: number; maxAttempts?: number; deadline?: number } = {}
 ): Promise<{ ready: boolean; error?: string }> {
   const intervalMs = opts.intervalMs || 5000
-  const maxAttempts = opts.maxAttempts || 24 // up to 2 minutes total
+  const maxAttempts = opts.maxAttempts || 24 // up to 2 minutes total, only used when no deadline is given
+  const startedAt = Date.now()
+  const deadline = opts.deadline ?? (startedAt + intervalMs * maxAttempts)
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  let attempts = 0
+  // Always runs at least once (the check happens before the deadline is
+  // ever tested), then keeps going only while there's still time left.
+  while (true) {
+    attempts++
     try {
       const res = await fetch(`https://graph.facebook.com/${GRAPH_API_VERSION}/${containerId}?fields=status_code&access_token=${accessToken}`)
       const data = await res.json()
@@ -67,7 +82,8 @@ export async function pollContainerStatus(
     } catch (e: any) {
       return { ready: false, error: e.message }
     }
+    if (Date.now() >= deadline) break
     await new Promise(resolve => setTimeout(resolve, intervalMs))
   }
-  return { ready: false, error: `Container never reached FINISHED after ${(intervalMs * maxAttempts) / 1000}s` }
+  return { ready: false, error: `Container never reached FINISHED after ${attempts} check(s) over ~${Math.round((Date.now() - startedAt) / 1000)}s` }
 }

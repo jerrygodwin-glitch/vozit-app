@@ -238,6 +238,7 @@ export async function postToInstagram(params: {
   videoUrl: string
   reportUrl: string
   location?: { lat: number; lng: number }
+  pollDeadline?: number // absolute Date.now()-style ms timestamp for how long we can wait on container processing — see the call site in auto-distribute.ts
 }): Promise<DistributionResult> {
   try {
     // 1. Create a resumable-upload container (Reels). Previously used
@@ -302,8 +303,19 @@ export async function postToInstagram(params: {
     // 3. Wait for processing to actually finish before publishing — a
     // fixed sleep either wastes time on a short clip or isn't long enough
     // for a longer one; this polls the container's own reported status.
-    const status = await pollContainerStatus(container.id, params.accessToken)
-    if (!status.ready) throw new Error(status.error || 'Instagram container never finished processing')
+    // A fixed 120s attempt budget wasn't enough on a real run (confirmed:
+    // status was still IN_PROGRESS, not stuck/errored, when that window
+    // gave up) — but just raising it to a bigger fixed number risks
+    // blowing past the caller's own maxDuration ceiling, since Instagram
+    // runs inside the same route as watermarking and 5 other platforms
+    // (see autoDistributeToVozItChannels, which now runs this last for
+    // exactly this reason). pollDeadline, when the caller provides one,
+    // bounds this by whatever time is actually still left in that shared
+    // budget instead of a guessed constant — generous on a fast run,
+    // safely short on a slow one.
+    console.log(`[instagram] container ${container.id} created, polling for FINISHED`)
+    const status = await pollContainerStatus(container.id, params.accessToken, { deadline: params.pollDeadline })
+    if (!status.ready) throw new Error(`${status.error || 'Instagram container never finished processing'} (container ${container.id})`)
 
     const publishRes = await fetch(
       `https://graph.facebook.com/v21.0/${params.igUserId}/media_publish`, {

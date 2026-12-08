@@ -43,6 +43,11 @@ function formatBannerLocation(geo: { city: string; state: string; country: strin
 }
 
 export async function POST(req: NextRequest) {
+  // Baseline for the maxDuration budget below — Vercel's clock on this
+  // function started here, not whenever a given step inside it happens to
+  // run, so this is the only correct zero point to measure remaining time
+  // against.
+  const invocationStart = Date.now()
   try {
     // Signature verification needs the EXACT bytes Mux signed — reading
     // the raw text first, then parsing it, instead of req.json() followed
@@ -386,6 +391,11 @@ export async function POST(req: NextRequest) {
           playbackId: report.playback_id,
           watermarkedUrl: result?.success ? result.watermarkedUrl : undefined,
           telegramUrl: result?.success ? result.telegramUrl : undefined,
+          // 20s safety margin reserved for Instagram's own publish call plus
+          // logging/DB writes afterward, so a slow run gets cut off cleanly
+          // by our own code instead of hitting Vercel's hard maxDuration
+          // kill mid-request (which wouldn't log anything useful at all).
+          deadline: invocationStart + 300_000 - 20_000,
           locationName: report.location_name,
           location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
           reporterUsername: (report.user as any)?.username || 'reporter',

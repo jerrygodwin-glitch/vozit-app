@@ -126,6 +126,7 @@ export async function autoDistributeToVozItChannels(params: {
   reporterUsername: string
   reporterTier: string
   supabase?: any // admin client — only used for Instagram's daily-post rate limit below
+  deadline?: number // absolute Date.now()-style ms timestamp — passed to Instagram's poll, see the note by its call below
 }): Promise<{
   results: DistributionResult[]
   platformsPosted: string[]
@@ -195,26 +196,6 @@ export async function autoDistributeToVozItChannels(params: {
     }
   }
 
-  // Instagram — post as Reel. Instagram caps API-published posts at 25 per
-  // 24 hours per account; this reuses the same persistent rate limiter
-  // every auth route already relies on rather than a bespoke counter.
-  if (accounts.instagram.enabled) {
-    const limit = await rateLimit('instagram_vozit_channel_post', 25, 86400, params.supabase)
-    if (!limit.allowed) {
-      results.push({ platform: 'instagram', success: false, error: 'Instagram daily post limit (25/24h) reached', distributedAt: new Date().toISOString() })
-    } else {
-      const r = await postToInstagram({
-        accessToken: accounts.instagram.accessToken,
-        igUserId: accounts.instagram.igUserId,
-        caption: `${params.title}\n\n📹 @${params.reporterUsername} via VozIt${params.locationName ? `\n📍 ${params.locationName}` : ''}\n\n#VozIt #IWasThere #CitizenJournalism`,
-        videoUrl,
-        reportUrl,
-        location: params.location,
-      })
-      results.push(r)
-    }
-  }
-
   // Facebook — post to VozIt page
   if (accounts.facebook.enabled) {
     const r = await postToFacebook({
@@ -257,6 +238,38 @@ export async function autoDistributeToVozItChannels(params: {
       videoUrl: params.telegramUrl || videoUrl,
     })
     results.push(r)
+  }
+
+  // Instagram — post as Reel. Deliberately runs LAST, after every other
+  // platform. Confirmed directly against a real run: the whole chain
+  // (watermarking + all 6 platforms) took 279s out of this route's 300s
+  // hard ceiling (mux-webhook's maxDuration), and Instagram's own upload+
+  // processing step alone cost ~161s of that — with Instagram positioned
+  // third (as it used to be), a slow or stuck Instagram run risks the
+  // function getting killed before Facebook/X/Telegram ever get to run,
+  // turning one platform's problem into three. Running it last means
+  // every other platform has already succeeded before Instagram's own
+  // (slower, less reliable) step even starts, so a timeout here can only
+  // ever cost Instagram itself. Instagram caps API-published posts at 25
+  // per 24 hours per account; this reuses the same persistent rate
+  // limiter every auth route already relies on rather than a bespoke
+  // counter.
+  if (accounts.instagram.enabled) {
+    const limit = await rateLimit('instagram_vozit_channel_post', 25, 86400, params.supabase)
+    if (!limit.allowed) {
+      results.push({ platform: 'instagram', success: false, error: 'Instagram daily post limit (25/24h) reached', distributedAt: new Date().toISOString() })
+    } else {
+      const r = await postToInstagram({
+        accessToken: accounts.instagram.accessToken,
+        igUserId: accounts.instagram.igUserId,
+        caption: `${params.title}\n\n📹 @${params.reporterUsername} via VozIt${params.locationName ? `\n📍 ${params.locationName}` : ''}\n\n#VozIt #IWasThere #CitizenJournalism`,
+        videoUrl,
+        reportUrl,
+        location: params.location,
+        pollDeadline: params.deadline,
+      })
+      results.push(r)
+    }
   }
 
   return {
