@@ -43,11 +43,6 @@ function formatBannerLocation(geo: { city: string; state: string; country: strin
 }
 
 export async function POST(req: NextRequest) {
-  // Baseline for the maxDuration budget below — Vercel's clock on this
-  // function started here, not whenever a given step inside it happens to
-  // run, so this is the only correct zero point to measure remaining time
-  // against.
-  const invocationStart = Date.now()
   try {
     // Signature verification needs the EXACT bytes Mux signed — reading
     // the raw text first, then parsing it, instead of req.json() followed
@@ -381,8 +376,31 @@ export async function POST(req: NextRequest) {
         captureMessage('Watermarking failed', { reportId: report.id, error: result.error })
         return result
       }).then(result => {
-        // Distribute to VozIt's own channels either way — with the
-        // branded copy if watermarking succeeded, falling back to the
+        const videoUrl = result?.success ? result.watermarkedUrl : `https://stream.mux.com/${report.playback_id}/high.mp4`
+        const reportUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vozit.net'}/report/${report.id}`
+
+        // Fire Instagram as a fully separate request, not awaited for its
+        // real result — see src/app/api/instagram-distribute/route.ts for
+        // why. This await only waits for that route's near-instant
+        // acknowledgement (it does the real posting in its own background
+        // job), so it doesn't eat into this function's own remaining
+        // budget the way the old inline approach did.
+        fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://vozit.net'}/api/instagram-distribute`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.VOZIT_INTERNAL_SECRET || '' },
+          body: JSON.stringify({
+            reportId: report.id,
+            title: report.title,
+            reporterUsername: (report.user as any)?.username || 'reporter',
+            locationName: report.location_name,
+            location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
+            videoUrl,
+            reportUrl,
+          }),
+        }).catch(e => captureError(e, { route: 'POST /api/mux-webhook', step: 'fire instagram-distribute', reportId: report.id }))
+
+        // Distribute to VozIt's remaining own channels either way — with
+        // the branded copy if watermarking succeeded, falling back to the
         // raw master (still better than never posting) if it failed.
         return autoDistributeToVozItChannels({
           reportId: report.id,
@@ -391,16 +409,10 @@ export async function POST(req: NextRequest) {
           playbackId: report.playback_id,
           watermarkedUrl: result?.success ? result.watermarkedUrl : undefined,
           telegramUrl: result?.success ? result.telegramUrl : undefined,
-          // 20s safety margin reserved for Instagram's own publish call plus
-          // logging/DB writes afterward, so a slow run gets cut off cleanly
-          // by our own code instead of hitting Vercel's hard maxDuration
-          // kill mid-request (which wouldn't log anything useful at all).
-          deadline: invocationStart + 300_000 - 20_000,
           locationName: report.location_name,
           location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
           reporterUsername: (report.user as any)?.username || 'reporter',
           reporterTier: (report.user as any)?.tier || 'starter',
-          supabase,
         }).then(dist => logVozItDistribution(supabase, report.id, dist.results))
       }).catch(e => captureError(e, { route: 'POST /api/mux-webhook', step: 'watermark/distribute background job', reportId: report.id })))
 

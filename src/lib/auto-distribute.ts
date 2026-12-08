@@ -3,9 +3,8 @@
 // Triggered after a report passes moderation in the Mux webhook pipeline
 // Uses VozIt's own platform tokens (stored as env vars)
 
-import { postToYouTube, postToTikTok, postToInstagram, postToFacebook, postToX, postToTelegram } from './social-distribution'
+import { postToYouTube, postToTikTok, postToFacebook, postToX, postToTelegram } from './social-distribution'
 import type { DistributionResult } from './social-distribution'
-import { rateLimit } from './security'
 
 // YouTube access tokens expire in ~1 hour — unlike the other platforms'
 // effectively-permanent tokens, there's no single static value that keeps
@@ -85,11 +84,9 @@ function getVozItAccounts() {
       enabled: !!(process.env.VOZIT_TIKTOK_REFRESH_TOKEN && process.env.VOZIT_TIKTOK_CLIENT_KEY && process.env.VOZIT_TIKTOK_CLIENT_SECRET),
       accessToken: '',
     },
-    instagram: {
-      enabled: !!process.env.VOZIT_INSTAGRAM_TOKEN,
-      accessToken: process.env.VOZIT_INSTAGRAM_TOKEN || '',
-      igUserId: process.env.VOZIT_INSTAGRAM_USER_ID || '',
-    },
+    // Instagram's credentials are read directly in
+    // src/app/api/instagram-distribute/route.ts now, not here — see that
+    // file for why it's no longer part of this function at all.
     facebook: {
       enabled: !!process.env.VOZIT_FACEBOOK_TOKEN,
       accessToken: process.env.VOZIT_FACEBOOK_TOKEN || '',
@@ -125,8 +122,6 @@ export async function autoDistributeToVozItChannels(params: {
   location?: { lat: number; lng: number }
   reporterUsername: string
   reporterTier: string
-  supabase?: any // admin client — only used for Instagram's daily-post rate limit below
-  deadline?: number // absolute Date.now()-style ms timestamp — passed to Instagram's poll, see the note by its call below
 }): Promise<{
   results: DistributionResult[]
   platformsPosted: string[]
@@ -240,37 +235,13 @@ export async function autoDistributeToVozItChannels(params: {
     results.push(r)
   }
 
-  // Instagram — post as Reel. Deliberately runs LAST, after every other
-  // platform. Confirmed directly against a real run: the whole chain
-  // (watermarking + all 6 platforms) took 279s out of this route's 300s
-  // hard ceiling (mux-webhook's maxDuration), and Instagram's own upload+
-  // processing step alone cost ~161s of that — with Instagram positioned
-  // third (as it used to be), a slow or stuck Instagram run risks the
-  // function getting killed before Facebook/X/Telegram ever get to run,
-  // turning one platform's problem into three. Running it last means
-  // every other platform has already succeeded before Instagram's own
-  // (slower, less reliable) step even starts, so a timeout here can only
-  // ever cost Instagram itself. Instagram caps API-published posts at 25
-  // per 24 hours per account; this reuses the same persistent rate
-  // limiter every auth route already relies on rather than a bespoke
-  // counter.
-  if (accounts.instagram.enabled) {
-    const limit = await rateLimit('instagram_vozit_channel_post', 25, 86400, params.supabase)
-    if (!limit.allowed) {
-      results.push({ platform: 'instagram', success: false, error: 'Instagram daily post limit (25/24h) reached', distributedAt: new Date().toISOString() })
-    } else {
-      const r = await postToInstagram({
-        accessToken: accounts.instagram.accessToken,
-        igUserId: accounts.instagram.igUserId,
-        caption: `${params.title}\n\n📹 @${params.reporterUsername} via VozIt${params.locationName ? `\n📍 ${params.locationName}` : ''}\n\n#VozIt #IWasThere #CitizenJournalism`,
-        videoUrl,
-        reportUrl,
-        location: params.location,
-        pollDeadline: params.deadline,
-      })
-      results.push(r)
-    }
-  }
+  // Instagram is deliberately NOT handled here anymore — see
+  // src/app/api/instagram-distribute/route.ts. Its container processing
+  // was sharing this whole function's 300s budget with watermarking and
+  // the 5 platforms above, and routinely lost: confirmed across several
+  // real runs that this chain alone can take 180-280s before Instagram
+  // even got a turn. It's now fired by the caller (mux-webhook.ts) as a
+  // fully separate request with its own independent time budget.
 
   return {
     results,
