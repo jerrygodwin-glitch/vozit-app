@@ -479,6 +479,7 @@ app.post('/process', async (req, res) => {
       '-r', '30', '-vsync', 'cfr',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-level', '4.2',
       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+      '-avoid_negative_ts', 'make_zero',
       '-movflags', '+faststart',
       preConcatPath,
       // Raised from 240s — the worker now stays running continuously
@@ -542,6 +543,17 @@ app.post('/process', async (req, res) => {
       '-r', '30', '-vsync', 'cfr',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-level', '4.2',
       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+      // Confirmed directly (ffprobe -v trace on a real published file):
+      // joining two independently-encoded segments here produced an MP4
+      // with edit-list (elst) atoms on both tracks, a slight non-zero
+      // start offset left over from the join. Meta's Reels docs
+      // explicitly require "no edit lists" — every other platform
+      // tolerated the file fine, but Instagram's container silently sat
+      // in IN_PROGRESS forever on it instead of erroring, which is
+      // exactly what happened on repeated real tests. avoid_negative_ts
+      // make_zero shifts timestamps to start cleanly at zero instead of
+      // needing an edit list to compensate.
+      '-avoid_negative_ts', 'make_zero',
       '-movflags', '+faststart',
       outputPath,
     ], { timeout: 600_000, maxBuffer: 1024 * 1024 * 20 })
@@ -592,6 +604,7 @@ app.post('/process', async (req, res) => {
         '-b:v', String(targetVideoBitrateBps), '-maxrate', String(Math.round(targetVideoBitrateBps * 1.2)), '-bufsize', String(targetVideoBitrateBps * 2),
         '-pix_fmt', 'yuv420p', '-level', '4.2',
         '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+        '-avoid_negative_ts', 'make_zero',
         '-movflags', '+faststart',
         telegramPath,
       ], { timeout: 600_000, maxBuffer: 1024 * 1024 * 20 })
