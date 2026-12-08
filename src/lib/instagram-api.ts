@@ -89,6 +89,14 @@ export async function pollContainerStatus(
       if (data.video_status) lastVideoStatus = data.video_status
       if (data.status_code === 'FINISHED') return { ready: true }
       if (data.status_code === 'ERROR') return { ready: false, error: `Instagram reported the container failed processing${lastVideoStatus ? ` (video_status: ${JSON.stringify(lastVideoStatus)})` : ''}` }
+      // A real upload failure (e.g. the FILE_NOT_FOUND / bytes_transferred:0
+      // case this was added to catch) shows up here immediately, often well
+      // before — sometimes without ever — status_code itself flips to
+      // ERROR. No reason to keep polling for minutes when the upload
+      // phase already reported its own terminal failure.
+      if (lastVideoStatus?.uploading_phase?.status === 'error') {
+        return { ready: false, error: `Instagram upload failed (video_status: ${JSON.stringify(lastVideoStatus)})` }
+      }
       // IN_PROGRESS / EXPIRED(not yet reached) / PUBLISHED — keep polling
     } catch (e: any) {
       return { ready: false, error: e.message }

@@ -261,18 +261,27 @@ export async function postToInstagram(params: {
     // TikTok — the real paths are the bio link or a link sticker on the
     // video), but the caption previously had no URL at all, not even as
     // a reference. Fixed.
+    //
+    // Sent as URL query-string parameters, NOT a JSON body — confirmed
+    // against Meta's own official reference docs, which show this exact
+    // call (media_type=REELS&upload_type=resumable&...) as query params,
+    // not a request body. A JSON body still gets a 200 back with a
+    // seemingly valid {id, uri} pair, but the resumable flag apparently
+    // never reaches whatever backend step actually provisions the rupload
+    // storage location — every real upload to that uri then failed with
+    // Meta's own "OIL Error[FILE_NOT_FOUND]: File not found" and
+    // bytes_transferred: 0, exactly what you'd expect from a container
+    // whose upload session was never properly set up in the first place.
+    const containerParams = new URLSearchParams({
+      media_type: 'REELS',
+      upload_type: 'resumable',
+      caption: `${params.caption}\n\n📹 Full report: ${params.reportUrl}\nReported via @vozit_app #citizenjournalism #IWasThere`,
+      access_token: params.accessToken,
+      share_to_feed: 'true',
+    })
     const containerRes = await fetch(
-      `https://graph.facebook.com/v21.0/${params.igUserId}/media`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          media_type: 'REELS',
-          upload_type: 'resumable',
-          caption: `${params.caption}\n\n📹 Full report: ${params.reportUrl}\nReported via @vozit_app #citizenjournalism #IWasThere`,
-          access_token: params.accessToken,
-          share_to_feed: true,
-        }),
-      }
+      `https://graph.facebook.com/v21.0/${params.igUserId}/media?${containerParams.toString()}`,
+      { method: 'POST' }
     )
     const container = await containerRes.json()
     if (container.error) throw new Error(describeGraphError(container.error))
