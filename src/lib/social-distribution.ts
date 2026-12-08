@@ -240,6 +240,63 @@ export async function postToInstagram(params: {
   location?: { lat: number; lng: number }
   pollDeadline?: number // absolute Date.now()-style ms timestamp for how long we can wait on container processing — see the call site in auto-distribute.ts
 }): Promise<DistributionResult> {
+  // Real, repeated production failures (OIL Error[FILE_NOT_FOUND]/
+  // [FILE_DELETED], bytes_transferred: 0) matched a pattern two other
+  // independent developers hit on this exact Meta endpoint: an
+  // intermittent failure on Meta's side where a freshly-created
+  // container's upload session never actually gets provisioned. Neither
+  // project found a way to prevent it outright — their fix, and the one
+  // applied here, is to detect it fast and retry with a brand-new
+  // container rather than treat the first container as salvageable.
+  // Viable specifically because the poller now short-circuits this exact
+  // failure in seconds instead of waiting out the full deadline (see
+  // pollContainerStatus's uploading_phase.status === 'error' check), so
+  // a few retries still comfortably fit inside one distribution attempt.
+  const MAX_ATTEMPTS = 3
+  let lastError = 'Instagram post failed for an unknown reason'
+
+  // Downloaded once and reused across attempts — the bytes don't change
+  // between retries, only the container does.
+  const videoRes = await fetch(params.videoUrl)
+  if (!videoRes.ok) return { platform: 'instagram', success: false, error: `Could not download video: ${videoRes.status}`, distributedAt: new Date().toISOString() }
+  const videoBuffer = Buffer.from(await videoRes.arrayBuffer())
+  const videoSize = videoBuffer.length
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const attemptStartedAt = Date.now()
+    try {
+      const result = await attemptInstagramPost({ ...params, videoBuffer, videoSize })
+      return result
+    } catch (e: any) {
+      lastError = e.message
+      const attemptElapsedMs = Date.now() - attemptStartedAt
+      // Only retry a FAST failure (the flaky-container pattern above,
+      // which now surfaces in seconds). A failure that took most of the
+      // deadline to appear was a genuine timeout/processing problem, not
+      // this intermittent provisioning issue — retrying that would just
+      // burn the little time left on an attempt unlikely to fare better.
+      const fastFailure = attemptElapsedMs < 30_000
+      if (attempt < MAX_ATTEMPTS && fastFailure) {
+        console.log(`[instagram] attempt ${attempt} failed fast (${Math.round(attemptElapsedMs / 1000)}s) — retrying with a new container: ${e.message}`)
+        continue
+      }
+      break
+    }
+  }
+  return { platform: 'instagram', success: false, error: lastError, distributedAt: new Date().toISOString() }
+}
+
+async function attemptInstagramPost(params: {
+  accessToken: string
+  igUserId: string
+  caption: string
+  videoUrl: string
+  reportUrl: string
+  location?: { lat: number; lng: number }
+  pollDeadline?: number
+  videoBuffer: Buffer
+  videoSize: number
+}): Promise<DistributionResult> {
   try {
     // 1. Create a resumable-upload container (Reels). Previously used
     // video_url, asking Meta's own servers to fetch the file from
@@ -252,10 +309,7 @@ export async function postToInstagram(params: {
     // and X both already sidestep this by uploading raw bytes directly
     // instead of asking the platform to pull the URL themselves — this
     // brings Instagram in line with that same pattern.
-    const videoRes = await fetch(params.videoUrl)
-    if (!videoRes.ok) throw new Error(`Could not download video: ${videoRes.status}`)
-    const videoBuffer = Buffer.from(await videoRes.arrayBuffer())
-    const videoSize = videoBuffer.length
+    const { videoBuffer, videoSize } = params
 
     // Instagram captions aren't clickable text either (same story as
     // TikTok — the real paths are the bio link or a link sticker on the
@@ -355,7 +409,11 @@ export async function postToInstagram(params: {
       distributedAt: new Date().toISOString(),
     }
   } catch (e: any) {
-    return { platform: 'instagram', success: false, error: e.message, distributedAt: new Date().toISOString() }
+    // Deliberately re-thrown, not swallowed into a {success:false} result
+    // here — the caller (postToInstagram's retry loop) needs the real
+    // thrown error to decide whether this attempt failed fast enough to
+    // be worth retrying with a fresh container.
+    throw e
   }
 }
 
