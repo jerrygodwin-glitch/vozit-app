@@ -36,11 +36,18 @@ const PROMPTS = [
   { startSec: 30, endSec: 45, label: 'WHERE', text: 'Say where you are', color: '#085041' },
   { startSec: 45, endSec: 55, label: 'WHEN', text: 'When did this start?', color: '#854F0B' },
   { startSec: 55, endSec: 70, label: 'WHY', text: 'Why is this happening?', color: '#993556' },
-  { startSec: 70, endSec: 82, label: '', text: 'Wrap up — anything else important?', color: '#fff' },
-  { startSec: 82, endSec: 90, label: 'SIGN OFF', text: 'Say: "I was there" — your name, your city', color: '#FE3D07' },
+  { startSec: 70, endSec: 80, label: '', text: 'Wrap up — anything else important?', color: '#fff' },
+  { startSec: 80, endSec: 88, label: 'SIGN OFF', text: 'Say: "I was there" — your name, your city', color: '#FE3D07' },
 ]
 
-export function CameraRecorder({ onVideoReady, maxDuration = 90, minDuration = 61 }: Props) {
+// Capped at 88s, not 90s — the watermark worker appends a 1.5s branded end
+// card to every video after recording stops, so a 90s recording became a
+// ~91.5s final file. Confirmed directly against production data: every
+// Instagram post failure was on a final file over 90s (Instagram's Reels
+// API has an undocumented ~90s ceiling it fails on internally rather than
+// rejecting cleanly), while the one at exactly 90.0s succeeded. 88s leaves
+// the end card room to land the final file at ~89.5s either way.
+export function CameraRecorder({ onVideoReady, maxDuration = 88, minDuration = 61 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
