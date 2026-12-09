@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     const containerParams = new URLSearchParams({
       media_type: 'REELS',
       upload_type: 'resumable',
-      caption: 'VozIt diagnostic test — not a real post',
+      caption: `VozIt diagnostic test — not a real post (${Date.now()})`,
       access_token: accessToken,
     })
     const containerRes = await fetch(
