@@ -368,6 +368,7 @@ export async function POST(req: NextRequest) {
             watermarked_url: result.watermarkedUrl,
             watermark_applied: true,
             telegram_watermarked_url: result.telegramUrl || null,
+            instagram_watermarked_url: result.instagramUrl || null,
           }).eq('id', report.id).then(() => result)
         }
         // processVideoWatermark() catches its own errors and returns
@@ -377,6 +378,13 @@ export async function POST(req: NextRequest) {
         return result
       }).then(result => {
         const videoUrl = result?.success ? result.watermarkedUrl : `https://stream.mux.com/${report.playback_id}/high.mp4`
+        // Instagram gets its own, smaller copy when the watermark worker
+        // made one (see instagram_watermarked_url) — confirmed directly
+        // that the full-size file (30-45MB) fails every time with Meta's
+        // internal "OIL" storage error, while a ~14MB copy of the same
+        // encoding uploads cleanly. Falls back to the regular file when no
+        // compressed copy exists (i.e. it was already small enough).
+        const instagramVideoUrl = result?.success ? (result.instagramUrl || result.watermarkedUrl) : videoUrl
         const reportUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vozit.net'}/report/${report.id}`
 
         // Fire Instagram as a fully separate request, not awaited for its
@@ -394,9 +402,8 @@ export async function POST(req: NextRequest) {
             reporterUsername: (report.user as any)?.username || 'reporter',
             locationName: report.location_name,
             location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
-            videoUrl,
+            videoUrl: instagramVideoUrl,
             reportUrl,
-            durationSeconds: report.duration_seconds,
           }),
         }).catch(e => captureError(e, { route: 'POST /api/mux-webhook', step: 'fire instagram-distribute', reportId: report.id }))
 

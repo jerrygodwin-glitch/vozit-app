@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}))
-  const { reportId, title, reporterUsername, locationName, location, videoUrl, reportUrl, durationSeconds } = body
+  const { reportId, title, reporterUsername, locationName, location, videoUrl, reportUrl } = body
   if (!reportId || !videoUrl) {
     return NextResponse.json({ error: 'reportId and videoUrl required' }, { status: 400 })
   }
@@ -50,29 +50,6 @@ export async function POST(req: NextRequest) {
       platform: 'instagram', success: false, error: 'Missing Instagram credentials', distributedAt: new Date().toISOString(),
     }])
     return NextResponse.json({ ok: true, skipped: 'not configured' })
-  }
-
-  // Confirmed directly against real production data: every single failure
-  // showing Meta's internal "OIL" storage error (FILE_NOT_FOUND/FILE_DELETED)
-  // was on a video over 90s, while the one at exactly 90.0s succeeded — and a
-  // generic, unrelated sample video of ordinary length uploaded with zero
-  // issues on the same account/app. That rules out an account-level
-  // restriction and points at Instagram's Reels Content Publishing API
-  // enforcing an undocumented-in-the-error ~90s ceiling, which it fails on
-  // internally rather than rejecting cleanly. The app's own live recorder
-  // already hard-caps at exactly 90s (CameraRecorder.tsx), so this only ever
-  // bites the file-upload path's 95s grace window or unusually long test
-  // clips — never a normal live-recorded report. Skipping here (instead of
-  // still attempting and burning 3 guaranteed-failed retries every time)
-  // keeps that edge case from wasting time/log noise.
-  const INSTAGRAM_MAX_DURATION_SECONDS = 90
-  if (typeof durationSeconds === 'number' && durationSeconds > INSTAGRAM_MAX_DURATION_SECONDS) {
-    await logVozItDistribution(supabase, reportId, [{
-      platform: 'instagram', success: false,
-      error: `Skipped: video is ${durationSeconds}s, over Instagram Reels API's ${INSTAGRAM_MAX_DURATION_SECONDS}s limit`,
-      distributedAt: new Date().toISOString(),
-    }])
-    return NextResponse.json({ ok: true, skipped: 'video too long for Instagram Reels API' })
   }
 
   // The real work happens here, in this route's own background job — this

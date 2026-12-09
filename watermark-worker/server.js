@@ -621,6 +621,47 @@ app.post('/process', async (req, res) => {
       }
     }
 
+    // 5c. Instagram's Content Publishing API has an undocumented reliability
+    // ceiling well under its stated upload limits — confirmed directly: a
+    // real 35MB report video fails every single time with Meta's internal
+    // "OIL" storage error (FILE_NOT_FOUND/FILE_DELETED, bytes_transferred:
+    // 0), while an 8s/3MB clip and a ~14MB clip of the IDENTICAL encoding
+    // (same resolution/bitrate/codec, just shorter) both upload and process
+    // cleanly. Duration isn't the trigger — videos from 83s to 110s all
+    // failed regardless of length. Size is. Same fix shape as the Telegram
+    // cap above: a second, more aggressively compressed copy used only for
+    // Instagram, leaving every other platform's (better-quality) file
+    // untouched.
+    const INSTAGRAM_SAFE_BYTES = 15 * 1024 * 1024
+    let instagramUrl = null
+    if (fileBuffer.length > INSTAGRAM_SAFE_BYTES) {
+      const instagramPath = path.join(workDir, 'instagram.mp4')
+      const audioBitrateBps = 128_000
+      const targetTotalBitrateBps = Math.floor((INSTAGRAM_SAFE_BYTES * 8) / videoDuration)
+      const targetVideoBitrateBps = Math.max(300_000, targetTotalBitrateBps - audioBitrateBps)
+      await execFileAsync('ffmpeg', [
+        '-y', '-i', outputPath,
+        '-c:v', 'libx264', '-preset', 'veryfast',
+        '-b:v', String(targetVideoBitrateBps), '-maxrate', String(Math.round(targetVideoBitrateBps * 1.2)), '-bufsize', String(targetVideoBitrateBps * 2),
+        '-pix_fmt', 'yuv420p', '-level', '4.2',
+        '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+        '-avoid_negative_ts', 'make_zero',
+        '-movflags', '+faststart',
+        instagramPath,
+      ], { timeout: 600_000, maxBuffer: 1024 * 1024 * 20 })
+
+      const instagramBuffer = await fs.readFile(instagramPath)
+      const instagramStoragePath = `watermarked/instagram-${reportId}-${Date.now()}.mp4`
+      const { error: instagramUploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(instagramStoragePath, instagramBuffer, { contentType: 'video/mp4', upsert: true })
+      if (instagramUploadError) {
+        console.error('[watermark-worker] Instagram-specific compression upload failed — Instagram distribution will fall back to the full-size file for this report', reportId, instagramUploadError.message)
+      } else {
+        instagramUrl = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(instagramStoragePath).data.publicUrl
+      }
+    }
+
     // 6. Write the result straight to the report row ourselves, instead of
     // relying solely on the caller (mux-webhook.ts) to do it after getting
     // our HTTP response back. A full job here can take minutes — if the
@@ -636,11 +677,12 @@ app.post('/process', async (req, res) => {
       watermarked_url: pub.publicUrl,
       watermark_applied: true,
       telegram_watermarked_url: telegramUrl,
+      instagram_watermarked_url: instagramUrl,
     }).eq('id', reportId)
     if (dbError) console.error('[watermark-worker] uploaded file but failed to update report row', reportId, dbError)
 
-    console.log('[watermark-worker] processing succeeded', reportId, pub.publicUrl, telegramUrl ? `(+ telegram copy: ${telegramUrl})` : '')
-    res.json({ success: true, watermarkedUrl: pub.publicUrl, telegramUrl: telegramUrl || undefined })
+    console.log('[watermark-worker] processing succeeded', reportId, pub.publicUrl, telegramUrl ? `(+ telegram copy: ${telegramUrl})` : '', instagramUrl ? `(+ instagram copy: ${instagramUrl})` : '')
+    res.json({ success: true, watermarkedUrl: pub.publicUrl, telegramUrl: telegramUrl || undefined, instagramUrl: instagramUrl || undefined })
   } catch (e) {
     console.error('[watermark-worker] processing failed', reportId, e)
     res.status(500).json({ success: false, error: e.message })
