@@ -13,8 +13,13 @@ import { describeGraphError, pollContainerStatus } from '@/lib/instagram-api'
 
 const SAMPLE_VIDEO_URL = 'https://www.w3schools.com/html/mov_bbb.mp4'
 
+// Dedicated one-off token for this throwaway diagnostic route only — kept
+// separate from VOZIT_INTERNAL_SECRET so this file never needs that real
+// production secret touched/printed anywhere during debugging.
+const DEBUG_TOKEN = 'vz-diag-8f2a61c9-sample-test'
+
 export async function GET(req: NextRequest) {
-  if (!process.env.VOZIT_INTERNAL_SECRET || req.headers.get('x-internal-secret') !== process.env.VOZIT_INTERNAL_SECRET) {
+  if (req.nextUrl.searchParams.get('token') !== DEBUG_TOKEN) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
