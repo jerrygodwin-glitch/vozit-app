@@ -19,10 +19,12 @@ export async function GET(req: NextRequest) {
   if (!accessToken || !igUserId) return NextResponse.json({ error: 'not configured' }, { status: 500 })
 
   try {
+    console.log('[diag] downloading', videoUrl)
     const videoRes = await fetch(videoUrl)
     if (!videoRes.ok) return NextResponse.json({ error: `download failed: ${videoRes.status}` }, { status: 500 })
     const videoBuffer = Buffer.from(await videoRes.arrayBuffer())
     const videoSize = videoBuffer.length
+    console.log('[diag] downloaded', videoSize, 'bytes')
 
     const containerParams = new URLSearchParams({
       media_type: 'REELS',
@@ -30,14 +32,18 @@ export async function GET(req: NextRequest) {
       caption: `VozIt diag test ${Date.now()}`,
       access_token: accessToken,
     })
+    console.log('[diag] creating container')
     const containerRes = await fetch(
       `https://graph.facebook.com/v21.0/${igUserId}/media?${containerParams.toString()}`,
       { method: 'POST' }
     )
     const container = await containerRes.json()
+    console.log('[diag] container response', JSON.stringify(container))
     if (container.error) return NextResponse.json({ stage: 'container', videoSize, container }, { status: 500 })
     if (!container.uri) return NextResponse.json({ stage: 'container-no-uri', videoSize, container }, { status: 500 })
 
+    console.log('[diag] uploading bytes to', container.uri)
+    const uploadStartedAt = Date.now()
     const uploadRes = await fetch(container.uri, {
       method: 'POST',
       headers: {
@@ -47,21 +53,28 @@ export async function GET(req: NextRequest) {
       },
       body: videoBuffer,
     })
+    const uploadElapsedMs = Date.now() - uploadStartedAt
     const uploadJson = await uploadRes.json().catch(() => ({}))
+    console.log('[diag] upload done', uploadRes.status, 'in', uploadElapsedMs, 'ms', JSON.stringify(uploadJson))
 
-    const deadline = Date.now() + 240_000
+    const deadline = Date.now() + 180_000
     let status: any = null
+    let polls = 0
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 3000))
       const statusRes = await fetch(
         `https://graph.facebook.com/v21.0/${container.id}?fields=status_code,status&access_token=${accessToken}`
       )
       status = await statusRes.json()
+      polls++
+      console.log('[diag] poll', polls, JSON.stringify(status))
       if (status.status_code === 'FINISHED' || status.status_code === 'ERROR') break
     }
 
-    return NextResponse.json({ videoSize, containerId: container.id, uploadStatus: uploadRes.status, uploadJson, finalStatus: status })
+    console.log('[diag] done, returning result')
+    return NextResponse.json({ videoSize, containerId: container.id, uploadStatus: uploadRes.status, uploadElapsedMs, uploadJson, finalStatus: status, polls })
   } catch (e: any) {
+    console.log('[diag] threw', e.message)
     return NextResponse.json({ error: e.message }, { status: 500 })
   }
 }
