@@ -82,7 +82,12 @@ export function CameraRecorder({ onVideoReady, maxDuration = 88, minDuration = 6
     async function init() {
       try {
         const s = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+          // Portrait-shaped ideal (1080x1920), not landscape — this app only
+          // ever wants vertical video. Requesting landscape dimensions here
+          // let at least one device/browser hand back a literal landscape
+          // feed despite the phone being held upright, which then recorded
+          // as-is since nothing downstream rotates or corrects the stream.
+          video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1920 }, aspectRatio: { ideal: 9 / 16 } },
           audio: true,
         })
         if (!mounted) { s.getTracks().forEach(t => t.stop()); return }
