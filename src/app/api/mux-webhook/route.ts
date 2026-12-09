@@ -396,6 +396,7 @@ export async function POST(req: NextRequest) {
             location: report.location_lat ? { lat: report.location_lat, lng: report.location_lng } : undefined,
             videoUrl,
             reportUrl,
+            durationSeconds: report.duration_seconds,
           }),
         }).catch(e => captureError(e, { route: 'POST /api/mux-webhook', step: 'fire instagram-distribute', reportId: report.id }))
 
