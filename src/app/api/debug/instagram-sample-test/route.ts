@@ -11,12 +11,24 @@ export async function GET(req: NextRequest) {
   if (searchParams.get('token') !== DEBUG_TOKEN) {
     return NextResponse.json({ error: 'nope' }, { status: 403 })
   }
-  const videoUrl = searchParams.get('videoUrl')
-  if (!videoUrl) return NextResponse.json({ error: 'videoUrl required' }, { status: 400 })
-
   const accessToken = process.env.VOZIT_INSTAGRAM_TOKEN
   const igUserId = process.env.VOZIT_INSTAGRAM_USER_ID
   if (!accessToken || !igUserId) return NextResponse.json({ error: 'not configured' }, { status: 500 })
+
+  if (searchParams.get('check') === 'token') {
+    const debugRes = await fetch(
+      `https://graph.facebook.com/debug_token?input_token=${accessToken}&access_token=${accessToken}`
+    )
+    const debugJson = await debugRes.json()
+    const igRes = await fetch(
+      `https://graph.facebook.com/v21.0/${igUserId}?fields=id,username,media_count&access_token=${accessToken}`
+    )
+    const igJson = await igRes.json()
+    return NextResponse.json({ debugJson, igJson })
+  }
+
+  const videoUrl = searchParams.get('videoUrl')
+  if (!videoUrl) return NextResponse.json({ error: 'videoUrl required' }, { status: 400 })
 
   try {
     console.log('[diag] downloading', videoUrl)
