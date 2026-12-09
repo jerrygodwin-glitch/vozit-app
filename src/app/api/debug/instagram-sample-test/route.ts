@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
     })
     const uploadJson = await uploadRes.json().catch(() => ({}))
 
-    const deadline = Date.now() + 90_000
+    const deadline = Date.now() + 240_000
     let status: any = null
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 3000))
@@ -67,4 +67,4 @@ export async function GET(req: NextRequest) {
 }
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 290
