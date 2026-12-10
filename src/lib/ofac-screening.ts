@@ -2,6 +2,7 @@
 // OFAC SDN (Specially Designated Nationals) Screening
 // Required for all US-based companies before processing any payout
 // Uses the OFAC Sanctions Search API + local sanctions list checks
+import { captureError } from './monitoring'
 
 // Countries under comprehensive US sanctions (no payouts allowed)
 export const SANCTIONED_COUNTRIES = [
@@ -102,8 +103,75 @@ export function screenCountry(countryCode: string, region?: string): ScreeningRe
   return { cleared: true, blocked: false, screenedAt: now, screeningId: id }
 }
 
-// Step 2: SDN Name search via OFAC API
-export async function screenSDN(
+// Step 2a: SDN Name search against our own local mirror of the SDN list
+// (see ofac-sdn-list.ts) using Postgres trigram fuzzy matching. Free --
+// it's the same public Treasury data a paid vendor would be reselling.
+// Thresholds below are a conservative starting point, not independently
+// validated against a reference dataset; revisit if real screenings start
+// landing in the wrong bucket.
+async function screenSDNLocal(
+  supabase: any,
+  fullName: string,
+): Promise<ScreeningResult> {
+  const id = generateScreeningId()
+  const now = new Date().toISOString()
+
+  const { data: matches, error } = await supabase.rpc('search_sdn_list', {
+    search_name: fullName,
+    match_limit: 5,
+  })
+
+  if (error) {
+    // Fail-safe: if the local list can't be queried, don't silently clear
+    // the payout -- flag for manual review, same posture as the paid-API
+    // path's own unavailable-API fallback.
+    return {
+      cleared: false,
+      blocked: false,
+      reason: `Local OFAC list query failed: ${error.message}. Flagged for manual review.`,
+      requiresManualReview: true,
+      screenedAt: now,
+      screeningId: id,
+    }
+  }
+
+  const best = (matches || [])[0]
+  if (!best) {
+    return { cleared: true, blocked: false, screenedAt: now, screeningId: id }
+  }
+
+  if (best.score >= 0.8) {
+    return {
+      cleared: false,
+      blocked: true,
+      reason: 'Strong match found on local OFAC SDN list mirror.',
+      matchType: 'sdn_match',
+      matchDetails: `Matched: ${best.name} (similarity: ${best.score.toFixed(2)})`,
+      screenedAt: now,
+      screeningId: id,
+    }
+  }
+
+  return {
+    cleared: false,
+    blocked: false,
+    reason: 'Possible match on local OFAC SDN list mirror. Manual review required.',
+    matchType: 'fuzzy_match',
+    matchDetails: `${(matches || []).length} possible match(es); best: ${best.name} (similarity: ${best.score.toFixed(2)})`,
+    requiresManualReview: true,
+    screenedAt: now,
+    screeningId: id,
+  }
+}
+
+// Step 2b: SDN Name search via the paid ofac-api.com API. Parked for now
+// -- VozIt uses the free local mirror (screenSDNLocal) while payout volume
+// is small. NOTE if/when switching back: ofac-api.com has moved on to a
+// "v4" API (POST + required apiKey); the GET request below against "v3"
+// is what this codebase originally shipped with and has NOT been
+// re-verified against their current API -- confirm against current docs
+// before relying on it again.
+export async function screenSDNPaidApi(
   fullName: string,
   countryCode?: string,
   dateOfBirth?: string,
@@ -111,8 +179,6 @@ export async function screenSDN(
   const id = generateScreeningId()
   const now = new Date().toISOString()
 
-  // OFAC Sanctions List Search API (free, no key required)
-  // https://sanctionssearch.ofac.treas.gov/
   try {
     const params = new URLSearchParams({
       name: fullName,
@@ -199,8 +265,14 @@ export async function screenSDN(
   }
 }
 
+// Which screening backend runs the SDN name check. Defaults to the free
+// local mirror -- set OFAC_SCREENING_MODE=paid_api to switch to the paid
+// vendor once volume justifies it (see screenSDNPaidApi's own notes
+// first; its code hasn't been re-verified against their current API).
+const SCREENING_MODE = process.env.OFAC_SCREENING_MODE || 'local'
+
 // Step 3: Full screening pipeline (country + SDN)
-export async function fullPayoutScreening(params: {
+export async function fullPayoutScreening(supabase: any, params: {
   fullName: string
   countryCode: string
   region?: string
@@ -212,7 +284,9 @@ export async function fullPayoutScreening(params: {
   if (countryResult.blocked) return countryResult
 
   // 2. SDN name check (for all payouts, not just enhanced countries)
-  const sdnResult = await screenSDN(params.fullName, params.countryCode, params.dateOfBirth)
+  const sdnResult = SCREENING_MODE === 'paid_api'
+    ? await screenSDNPaidApi(params.fullName, params.countryCode, params.dateOfBirth)
+    : await screenSDNLocal(supabase, params.fullName)
 
   // 3. For enhanced screening countries, require both checks to clear
   if (ENHANCED_SCREENING_COUNTRIES.includes(params.countryCode.toUpperCase())) {
@@ -230,23 +304,33 @@ export async function fullPayoutScreening(params: {
   return sdnResult
 }
 
-// Store screening result for audit trail
+// Store screening result for audit trail. Columns here must match the
+// actual ofac_screenings table (id, user_id, payout_id, result,
+// country_code, risk_level, details, created_at) -- a prior version of
+// this function wrote a different, made-up shape (screening_id, cleared,
+// blocked, match_type, ...) that doesn't exist on the table, so every
+// insert since the table was created silently failed and no screening
+// was ever actually logged.
 export async function logScreeningResult(
   supabase: any,
   userId: string,
   payoutId: string,
   result: ScreeningResult,
+  countryCode?: string,
 ) {
-  await supabase.from('ofac_screenings').insert({
+  const outcome = result.blocked ? 'blocked' : result.requiresManualReview ? 'manual_review' : 'cleared'
+  const { error } = await supabase.from('ofac_screenings').insert({
     user_id: userId,
     payout_id: payoutId,
-    screening_id: result.screeningId,
-    cleared: result.cleared,
-    blocked: result.blocked,
-    match_type: result.matchType || null,
-    match_details: result.matchDetails || null,
-    requires_review: result.requiresManualReview || false,
-    reason: result.reason || null,
-    screened_at: result.screenedAt,
-  }) // Non-blocking — payout decision already made
+    result: outcome,
+    country_code: countryCode || null,
+    risk_level: result.matchType || null,
+    details: {
+      screeningId: result.screeningId,
+      reason: result.reason || null,
+      matchDetails: result.matchDetails || null,
+      screenedAt: result.screenedAt,
+    },
+  })
+  if (error) captureError(error, { fn: 'logScreeningResult', userId, payoutId }) // Non-blocking — payout decision already made
 }

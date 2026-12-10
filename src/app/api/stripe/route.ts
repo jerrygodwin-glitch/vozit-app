@@ -175,12 +175,12 @@ export async function PATCH(req: NextRequest) {
   // OFAC sanctions screening — mandatory before any real transfer. This was
   // previously only enforced on the /api/payouts path; this route could
   // move real money with zero compliance check.
-  const screening = await fullPayoutScreening({
+  const screening = await fullPayoutScreening(admin, {
     fullName: profile.display_name || user.email || '',
     countryCode: profile.country || 'US',
     amount: totalCents / 100,
   })
-  await logScreeningResult(admin, user.id, claimed[0].id, screening)
+  await logScreeningResult(admin, user.id, claimed[0].id, screening, profile.country)
 
   if (screening.blocked) {
     await admin.from('payout_records').update({ status: 'failed' }).in('id', claimed.map(p => p.id))

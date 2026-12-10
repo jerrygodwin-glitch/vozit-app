@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
       }
 
       // 3. ═══ OFAC SDN SCREENING (MANDATORY) ═══════════════════════
-      const screening: ScreeningResult = await fullPayoutScreening({
+      const screening: ScreeningResult = await fullPayoutScreening(admin, {
         fullName: profile.display_name || user.email || '',
         countryCode: profile.country || 'US',
         amount,
@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
 
       // Log screening result for audit trail
       if (payout) {
-        await logScreeningResult(admin, user.id, payout.id, screening)
+        await logScreeningResult(admin, user.id, payout.id, screening, profile.country)
       }
 
       // BLOCKED — sanctions match
