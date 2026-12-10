@@ -51,14 +51,23 @@ export async function POST(req: NextRequest) {
       .single()
     if (error || !completed) return NextResponse.json({ error: 'Could not update this task' }, { status: 409 })
 
-    await admin.from('payout_records').insert({
+    // Feeds the same earnings/payouts ledger every other income source and
+    // every provider (PayPal, Stripe, ...) uses -- a separate,
+    // never-actually-wired payout_records + Stripe-transfer path used to
+    // exist here, but nothing ever paid it out (see open items memory,
+    // 2026-12-10). The 7-day hold is enforced by calculateAvailableBalance
+    // off created_at, not hold_until -- set anyway for a self-describing row.
+    const { error: earningError } = await admin.from('earnings').insert({
       user_id: task.claimed_by,
-      amount_usd: task.reward_usd,
+      amount: task.reward_usd,
       source: 'task_reward',
       report_id: task.report_id,
-      task_id,
-      clears_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      hold_until: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     })
+    if (earningError) {
+      captureError(earningError, { route: 'POST /api/tasks/review (reward)', taskId: task_id })
+      return NextResponse.json({ error: 'Task approved, but crediting the reward failed -- contact support.' }, { status: 500 })
+    }
 
     return NextResponse.json({ ok: true, status: 'completed' })
   } catch (e: any) {
