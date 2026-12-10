@@ -125,7 +125,7 @@ export default function Earnings() {
         ) : !data?.entries?.length ? (
           <p style={{ color: '#999', fontSize: 13, textAlign: 'center', padding: 20 }}>No earnings in this period.</p>
         ) : data.entries.map((e: any) => (
-          <div key={`${e.origin}_${e.id}`} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div key={e.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 600 }}>{SOURCE_LABELS[e.source]?.l || e.source}</div>
               <div style={{ fontSize: 11, color: '#999' }}>{new Date(e.created_at).toLocaleDateString()}</div>

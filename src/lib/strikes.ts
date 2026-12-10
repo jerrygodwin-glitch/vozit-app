@@ -25,8 +25,14 @@ export async function applyStrike(admin: any, params: {
     isSuspended = true
     actionLabel = 'Removed + PERMANENT BAN (strike 4)'
     // Forfeit all pending earnings platform-wide — same as a human-issued remove_ban.
-    await admin.from('payout_records').update({ status: 'failed' })
-      .eq('user_id', params.userId).in('status', ['pending', 'cleared'])
+    const { data: forfeitRows } = await admin.from('earnings')
+      .select('id, amount, paid_out_amount')
+      .eq('user_id', params.userId).in('source', ['assignment_fee', 'task_reward'])
+    for (const row of forfeitRows || []) {
+      if ((row.paid_out_amount || 0) < row.amount) {
+        await admin.from('earnings').update({ paid_out_amount: row.amount, paid_out: true }).eq('id', row.id)
+      }
+    }
     await admin.from('users').update({ pending_payout: 0 }).eq('id', params.userId)
   } else if (strikeCount === 3) {
     isSuspended = true

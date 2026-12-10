@@ -240,11 +240,16 @@ export async function POST(req: NextRequest) {
     actionLabel = 'Removed + PERMANENT BAN (AI content)'
 
     // Forfeit all pending earnings
-    await admin
-      .from('payout_records')
-      .update({ status: 'failed' })
+    const { data: forfeitRows } = await admin
+      .from('earnings')
+      .select('id, amount, paid_out_amount')
       .eq('user_id', report.user_id)
-      .in('status', ['pending', 'cleared'])
+      .in('source', ['assignment_fee', 'task_reward'])
+    for (const row of forfeitRows || []) {
+      if ((row.paid_out_amount || 0) < row.amount) {
+        await admin.from('earnings').update({ paid_out_amount: row.amount, paid_out: true }).eq('id', row.id)
+      }
+    }
 
     await admin
       .from('users')
