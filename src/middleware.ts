@@ -15,7 +15,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // rejection than any SSR concern — a crawler following a link from the
 // homepage footer or a shared report URL would see a login redirect, not
 // content, regardless of how well that destination page itself renders.
-const PUBLIC = ['/auth', '/feed', '/api/mux-webhook', '/api/stripe', '/api/og', '/api/licensing', '/embed', '/search', '/assignments', '/licensing', '/privacy', '/terms', '/contact', '/policies', '/report', '/reporter', '/submit-telegram', '/api/health']
+const PUBLIC = ['/auth', '/feed', '/api/mux-webhook', '/api/og', '/api/licensing', '/embed', '/search', '/assignments', '/licensing', '/privacy', '/terms', '/contact', '/policies', '/report', '/reporter', '/submit-telegram', '/api/health']
 
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname
