@@ -150,10 +150,15 @@ export async function POST(req: NextRequest) {
       }
 
       // All other providers — save selection + account details
-      await supabase.from('users').update({
+      const { error: connectError } = await supabase.from('users').update({
         payout_provider: p,
         payout_account_id: account_details?.account_id || account_details?.email || account_details?.wallet_address || null,
       }).eq('id', user.id)
+
+      if (connectError) {
+        captureError(connectError, { route: '/api/payouts (connect)', provider: p })
+        return NextResponse.json({ error: connectError.message || 'Could not save provider' }, { status: 500 })
+      }
 
       return NextResponse.json({ ok: true, provider: p })
     }
