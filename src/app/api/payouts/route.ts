@@ -135,9 +135,15 @@ export async function POST(req: NextRequest) {
           accountId = v2Account.id
           await supabase.from('users').update({
             stripe_account_id: accountId,
-            payout_provider: 'stripe',
           }).eq('id', user.id)
         }
+
+        // Always mark stripe as the active provider here, not just on first
+        // account creation -- a returning user re-running this flow (new
+        // session, retry, re-onboarding) already has accountId set, and
+        // skipping this update left them connected in Stripe but still
+        // pointed at their previous provider everywhere else in the app.
+        await supabase.from('users').update({ payout_provider: 'stripe' }).eq('id', user.id)
 
         const link = await stripe.accountLinks.create({
           account: accountId,
