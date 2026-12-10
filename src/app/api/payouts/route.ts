@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     // Get earnings for 7-day hold calculation
     const { data: earnings } = await supabase
       .from('earnings')
-      .select('id, amount, created_at, paid_out')
+      .select('id, amount, created_at, paid_out, paid_out_amount')
       .eq('user_id', user.id)
 
     const balance = calculateAvailableBalance(earnings || [])
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
       // 1. Calculate available balance (7-day hold enforced)
       const { data: earnings } = await supabase
         .from('earnings')
-        .select('id, amount, created_at, paid_out')
+        .select('id, amount, created_at, paid_out, paid_out_amount')
         .eq('user_id', user.id)
       const balance = calculateAvailableBalance(earnings || [])
 
@@ -289,27 +289,34 @@ export async function POST(req: NextRequest) {
           data: { type: 'payout_completed', payoutId: payout.id },
         })
 
-        // Mark earnings as paid out (oldest first, up to amount) — this
-        // previously computed `remaining` but never persisted which
-        // earnings were covered, so paid earnings kept counting toward
-        // available balance indefinitely.
+        // Mark earnings as paid out (oldest first, up to amount). Applies
+        // the withdrawal across each earning's *remaining* credit
+        // (amount - paid_out_amount), not the whole row -- a prior
+        // version marked the whole earning paid_out on any withdrawal
+        // that touched it, which would forfeit the leftover balance on a
+        // partial withdrawal (e.g. withdrawing $10 from a single $21
+        // earning). It also tried to write payout_id/payout_at columns
+        // that didn't exist on this table, so every one of these updates
+        // was silently failing -- completed payouts never actually
+        // reduced the available balance at all.
         let remaining = amount
         const unpaidEarnings = (earnings || [])
-          .filter(e => !e.paid_out && new Date(e.created_at) < new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
+          .filter(e => (e.amount - (e.paid_out_amount || 0)) > 0 && new Date(e.created_at) < new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
 
-        const paidEarningIds: string[] = []
         for (const earning of unpaidEarnings) {
           if (remaining <= 0) break
-          paidEarningIds.push(earning.id)
-          remaining -= earning.amount
-        }
-        if (paidEarningIds.length > 0) {
-          await admin.from('earnings').update({
-            paid_out: true,
+          const earningRemaining = earning.amount - (earning.paid_out_amount || 0)
+          const applied = Math.min(remaining, earningRemaining)
+          const newPaidOutAmount = (earning.paid_out_amount || 0) + applied
+          const { error: earningError } = await admin.from('earnings').update({
+            paid_out_amount: newPaidOutAmount,
+            paid_out: newPaidOutAmount >= earning.amount - 0.005,
             payout_id: payout.id,
             payout_at: new Date().toISOString(),
-          }).in('id', paidEarningIds)
+          }).eq('id', earning.id)
+          if (earningError) captureError(earningError, { route: '/api/payouts (mark earning paid)', earningId: earning.id, payoutId: payout.id })
+          remaining -= applied
         }
 
         return NextResponse.json({

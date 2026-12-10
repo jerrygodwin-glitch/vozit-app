@@ -105,6 +105,7 @@ export interface Earning {
   created_at: string
   hold_until: string
   paid_out: boolean
+  paid_out_amount?: number
   payout_id?: string
   payout_at?: string
 }

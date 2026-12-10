@@ -89,15 +89,19 @@ const REVENUE_SHARE: Record<ReporterTier, number> = {
 
 // 7-DAY HOLD: Calculate available balance
 export function calculateAvailableBalance(earnings: Array<{
-  id: string; amount: number; created_at: string; paid_out: boolean
+  id: string; amount: number; created_at: string; paid_out: boolean; paid_out_amount?: number
 }>): { available: number; pending: number; total: number } {
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
   let available = 0, pending = 0, total = 0
   for (const e of earnings) {
-    if (e.paid_out) continue
+    // Remaining credit on this earning, net of any prior partial payout --
+    // a whole-row "paid_out" boolean alone can't represent a withdrawal
+    // smaller than the earning itself.
+    const remaining = e.amount - (e.paid_out_amount || 0)
+    if (remaining <= 0) continue
     const earnedAt = new Date(e.created_at)
-    total += e.amount
-    if (earnedAt < sevenDaysAgo) { available += e.amount } else { pending += e.amount }
+    total += remaining
+    if (earnedAt < sevenDaysAgo) { available += remaining } else { pending += remaining }
   }
   return { available: Math.round(available * 100) / 100, pending: Math.round(pending * 100) / 100, total: Math.round(total * 100) / 100 }
 }
