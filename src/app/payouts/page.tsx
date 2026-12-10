@@ -318,7 +318,7 @@ export default function Payouts() {
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>{tr.requestWithdrawal}</div>
             {payoutMsg && <div style={{ fontSize: 12, marginBottom: 10, color: payoutMsg.startsWith('✓') ? '#065F46' : '#DC2626' }}>{payoutMsg}</div>}
             <div style={{ display: 'flex', gap: 8 }}>
-              <input value={amount} onChange={e => setAmount(e.target.value)} placeholder={tr.amountPlaceholder} type="number" min="0" step="0.01" style={{ flex: 1, padding: '10px 12px', borderRadius: 8, border: '1px solid #ddd', fontSize: 13, fontFamily: 'inherit' }} />
+              <input value={amount} onChange={e => setAmount(e.target.value.replace(/-/g, ''))} placeholder={tr.amountPlaceholder} type="number" min="0" step="0.01" style={{ flex: 1, padding: '10px 12px', borderRadius: 8, border: '1px solid #ddd', fontSize: 13, fontFamily: 'inherit' }} />
               <button onClick={requestPayout} disabled={payoutLoading || !amount || Number(amount) <= 0} className="btn btn-primary" style={{ opacity: (payoutLoading || !amount) ? 0.5 : 1 }}>
                 {payoutLoading ? tr.sending : `${tr.withdrawVia} ${connectedProvider}`}
               </button>
