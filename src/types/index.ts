@@ -1,7 +1,7 @@
 // @ts-nocheck
 export type ReporterTier = 'starter' | 'silver' | 'gold' | 'platinum'
 
-export type PayoutProvider = 'stripe' | 'payoneer' | 'flutterwave' | 'wise' | 'paypal' | 'crypto' | 'chipper' | 'worldremit'
+export type PayoutProvider = 'stripe' | 'payoneer' | 'flutterwave' | 'wise' | 'paypal' | 'crypto' | 'chipper' | 'remitly'
 
 export type PayoutMethod = 'bank_transfer' | 'mobile_money' | 'debit_card' | 'payoneer_card' | 'paypal_balance' | 'crypto_wallet' | 'chipper_wallet' | 'cash_pickup'
 

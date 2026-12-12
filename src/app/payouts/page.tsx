@@ -90,10 +90,11 @@ const COUNTRIES = [
 // instead, pulled directly from payoneer.com's own live favicon
 // (favicon-96x96.png under its own wp-content/.../favicons/ path),
 // embedded as a data URI since no current official SVG was found.
-// WorldRemit: the real logo's icon-mark paths, isolated and cropped from
-// its official SVG (Wikimedia Commons, purple #813fd6) — the source file
-// is a full wordmark logo, so only the compact geometric mark is used
-// here rather than squishing the whole wide wordmark into a small slot.
+// Remitly: the real shield icon-mark, pulled directly from remitly.com's
+// own live site favicon, embedded as a data URI since no official SVG
+// source was found. Replaces the old WorldRemit entry — WorldRemit and
+// Remitly are separate, unrelated competitor companies; WorldRemit was
+// dropped after finding no real business/API payout product for it at all.
 // Flutterwave: the official icon-mark SVG from flutterwave.com's own
 // brand/press kit (flutterwave.com/us/press-kit, Icon_FullColor.svg),
 // paths unaltered per their brand guidelines (no recolor/stretch/effects).
@@ -144,14 +145,14 @@ const PROVIDER_LOGOS: Record<string, JSX.Element> = {
       style={{ display: 'block' }}
     />
   ),
-  worldremit: (
-    <svg width="22" height="22" viewBox="50 50 220 220" fill="#813fd6">
-      <path d="M175.36,63.74a2.39,2.39,0,0,1,1.16.3L240,100a2.33,2.33,0,0,1,1.11,1.42l19.51,70.29a2.31,2.31,0,0,1-.22,1.78L224.47,237a2.34,2.34,0,0,1-1.41,1.11l-70.29,19.5a2.28,2.28,0,0,1-.63.09,2.33,2.33,0,0,1-1.16-.3L87.49,221.42a2.31,2.31,0,0,1-1.1-1.42L66.88,149.71a2.31,2.31,0,0,1,.22-1.78L103,84.44a2.36,2.36,0,0,1,1.42-1.11l70.29-19.51a2.72,2.72,0,0,1,.63-.08m0-7.05a9.32,9.32,0,0,0-2.51.34L102.56,76.54A9.36,9.36,0,0,0,96.89,81L61,144.45a9.44,9.44,0,0,0-.88,7.15l19.51,70.29A9.43,9.43,0,0,0,84,227.56l63.49,35.92a9.41,9.41,0,0,0,7.14.88l70.29-19.51a9.39,9.39,0,0,0,5.67-4.43l35.93-63.49a9.37,9.37,0,0,0,.87-7.14L247.91,99.5a9.43,9.43,0,0,0-4.43-5.67L180,57.91a9.37,9.37,0,0,0-4.63-1.22Z"/>
-      <path opacity="0.7" d="M151,125.84l-.6,0-10.11,29.67-1.23,3.6a5.41,5.41,0,0,0,0,3.51l9.86,28.91a5.5,5.5,0,0,0,3.17,3.32l1.89.7,10.16-29.79,1.39-4.06a5.29,5.29,0,0,0,0-3.47l-9.84-28.75A5.38,5.38,0,0,0,151,125.84Z"/>
-      <path d="M220.7,123.88H199.41a2.85,2.85,0,0,0-2.7,1.94l-9.88,29-.81,2.4a8.21,8.21,0,0,0,0,5.36l10.67,31.29a2.64,2.64,0,0,0,2.65,1.78l.95-.1,23.14-67.88A2.89,2.89,0,0,0,220.7,123.88Z"/>
-      <path d="M151.25,197.51H130a2.86,2.86,0,0,1-2.71-1.94l-23.16-67.91a2.86,2.86,0,0,1,2.7-3.78h21.29a2.86,2.86,0,0,1,2.71,1.94L154,193.73A2.86,2.86,0,0,1,151.25,197.51Z"/>
-      <path d="M197.54,197.51H176.25a2.85,2.85,0,0,1-2.7-1.94l-23.16-67.91a2.86,2.86,0,0,1,2.7-3.78h21.32a2.86,2.86,0,0,1,2.7,1.94l23.16,67.91A2.88,2.88,0,0,1,197.54,197.51Z"/>
-    </svg>
+  remitly: (
+    <img
+      src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAQlBMVEUsQVr////l6OthcINGWW/Kz9by9PWjrLd7iJiWoK2IlKKwuME5TWTY3OC9xMxTZHnK0NaJlKJufI5TZXmwt8FufI3Z2fs4AAABVElEQVRIx+2UW3KDMAxFdYWQX2CSkOx/q41sppmUGtx+5ww/MD4e+QqZPvyNZWgjtGfAAZeGwONvKMAtwdOOyaElzBkI9IOVoa4hjBQAlrqvdy4KUVTwKk2BhKGRyjojZcBNdCDQlIC0ZGAMMT0tvREdCIa3zfVKT+QyCp0K5IBZ6MWJICPgiLqFm4IHe7v7LkGAUWpZcD2CQ7IFM/B8WM6FBF+bNVhLEE+FCI4JyNP2E6XTWOfvJtSW8HIikL87oY1SVjgS9gTrYrcg9pnBoVN4lDNLBjoF4dqK0CU8pAYbbDo6hBVsk+AZFyHfENS/xxO2srJipj1TKuNoRDMf2wkcULfaE7UuIS2m5DLffjdP9N7Y93iSZzhq44AsVl41BytnoCM813iimjmUeTpGLq+y7oornbNdfxMAXqmHhS1HKSn3IQlgtTnqJmoNvx9Z6MP/+QI2YgpeFImm7wAAAABJRU5ErkJggg=="
+      alt="Remitly"
+      width={22}
+      height={22}
+      style={{ display: 'block' }}
+    />
   ),
 }
 
@@ -166,14 +167,17 @@ function suggestProviderIds(country: string): string[] {
   // there" with "you can register a payout account there," which are
   // different things; they use the generic default below instead.
   if (['US', 'CA', 'GB', 'EU', 'AU', 'NZ', 'JP', 'SG', 'HK', 'BR', 'MX', 'AE', 'TH'].includes(country)) return ['stripe', 'paypal', 'wise']
-  if (['NG', 'KE', 'GH', 'ZA', 'TZ', 'UG', 'RW', 'CI', 'SN', 'CM', 'EG'].includes(country)) return ['flutterwave', 'chipper', 'worldremit']
+  if (['NG', 'KE', 'GH', 'ZA', 'TZ', 'UG', 'RW', 'CI', 'SN', 'CM', 'EG'].includes(country)) return ['flutterwave', 'chipper', 'remitly']
   // Central America — these 7 countries were missing from the picker
   // entirely (confirmed directly: a real reporter in Honduras had no
-  // option to select her own country). WorldRemit has the most concretely
-  // verified cash-pickup coverage here (named partner banks in Honduras:
-  // Elektra-Banco Azteca, Banco Ficohsa, Banco Atlántida, Davivienda);
-  // Payoneer also checks out across multiple sources for this region.
-  if (['GT', 'SV', 'HN', 'BZ', 'NI', 'CR', 'PA'].includes(country)) return ['worldremit', 'payoneer', 'crypto']
+  // option to select her own country). The named-partner-bank evidence
+  // here (Elektra-Banco Azteca, Banco Ficohsa, Banco Atlántida, Davivienda
+  // in Honduras) was specifically about WorldRemit's consumer product --
+  // WorldRemit was dropped after finding no real business/API payout
+  // product for it at all, and that bank evidence hasn't been re-verified
+  // for Remitly, so don't treat this as equally solid yet. Payoneer checks
+  // out across multiple sources for this region independently of that.
+  if (['GT', 'SV', 'HN', 'BZ', 'NI', 'CR', 'PA'].includes(country)) return ['remitly', 'payoneer', 'crypto']
   // Iraq — checked specifically after Jerry asked: PayPal doesn't
   // actually operate there (there's a real, active petition asking
   // PayPal to add it), and Wise appears to have the same gap. Payoneer

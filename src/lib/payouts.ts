@@ -66,13 +66,13 @@ export const PAYOUT_PROVIDERS = {
     description: 'Chipper wallet or mobile money. Africa-focused, zero fees.',
     icon: '🐦',
   },
-  worldremit: {
-    name: 'WorldRemit',
+  remitly: {
+    name: 'Remitly',
     minPayout: 10,
     currencies: ['USD','EUR','GBP'],
     regions: ['global'],
     methods: ['bank_transfer','mobile_money','cash_pickup'],
-    description: 'Bank, mobile money, or cash pickup. 130+ countries.',
+    description: 'Bank, mobile money, or cash pickup. 170+ countries.',
     icon: '🌍',
   },
 } as const
@@ -321,13 +321,20 @@ export async function executePayout(
       } catch (e: any) { return { success: false, error: e.message } }
     }
 
-    // ── WORLDREMIT ───────────────────────────────────────────────────
-    case 'worldremit': {
-      if (!process.env.WORLDREMIT_API_KEY) return { success: false, error: 'WorldRemit not configured' }
+    // ── REMITLY ──────────────────────────────────────────────────────
+    // Placeholder shape, NOT yet confirmed against a real API reference --
+    // Remitly's platform-payouts product ("Global Payments for Platforms")
+    // is sales-gated (connect through their partnerships team), so no
+    // public endpoint docs exist yet to verify this against. Replaces the
+    // old WorldRemit case, which was found to have no real business/API
+    // product at all -- this is a placeholder for whatever Remitly's team
+    // actually hands over, not a working integration yet.
+    case 'remitly': {
+      if (!process.env.REMITLY_API_KEY) return { success: false, error: 'Remitly not configured' }
       try {
-        const res = await fetch('https://api.worldremit.com/v1/transfers', {
+        const res = await fetch('https://api.remitly.com/v1/transfers', {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${process.env.WORLDREMIT_API_KEY}`, 'Content-Type': 'application/json' },
+          headers: { 'Authorization': `Bearer ${process.env.REMITLY_API_KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sendAmount: amount, sendCurrency: 'USD',
             receiveCurrency: accountDetails.currency || 'USD',
@@ -339,7 +346,7 @@ export async function executePayout(
               mobile: accountDetails.phone_number,
               bankAccount: accountDetails.bank_account,
             },
-            reference: `VZ_WR_${payoutId}`,
+            reference: `VZ_RM_${payoutId}`,
           }),
         })
         const data = await res.json()
