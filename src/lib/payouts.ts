@@ -51,10 +51,12 @@ export const PAYOUT_PROVIDERS = {
   crypto: {
     name: 'Crypto (USDC)',
     minPayout: 5,
-    currencies: ['USDC','USDT'],
+    // USDT removed — only USDC is actually built, tested, and
+    // configurable (CIRCLE_USDC_TOKEN_ID); USDT was never implemented.
+    currencies: ['USDC'],
     regions: ['global'],
     methods: ['crypto_wallet'],
-    description: 'USDC/USDT to any wallet. No bank needed. Instant, global.',
+    description: 'USDC to any wallet on the same network. No bank needed. Instant, global.',
     icon: '₿',
   },
   chipper: {
