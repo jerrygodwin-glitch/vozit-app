@@ -273,33 +273,39 @@ export async function executePayout(
       } catch (e: any) { return { success: false, error: e.message } }
     }
 
-    // ── CRYPTO (USDC/USDT via Coinbase Commerce or Circle) ───────────
+    // ── CRYPTO (USDC via Circle Developer-Controlled Wallets) ────────
+    // Rewritten 2026-12-12 — the old code called Circle's "Payouts API"
+    // (payout-sandbox.circle.com/v1/payouts), which Circle has retired;
+    // their current product is Developer-Controlled Wallets, part of
+    // Web3 Services. Verified against a real sandbox transaction (Base
+    // Sepolia testnet: VozIt's wallet -> a second wallet, confirmed
+    // on-chain) before replacing the old, never-tested code.
+    // CIRCLE_WALLET_ID is VozIt's one custodied wallet money pays out
+    // from; CIRCLE_USDC_TOKEN_ID is the USDC token id for whichever
+    // blockchain that wallet lives on (different per network, and
+    // different between testnet and mainnet). Important limitation:
+    // Circle can only send to a destination on the SAME blockchain as
+    // the source wallet — a recipient's wallet address must be on that
+    // same network, or the transaction will fail.
     case 'crypto': {
-      if (!process.env.CIRCLE_API_KEY) return { success: false, error: 'Crypto payouts not configured' }
+      if (!process.env.CIRCLE_API_KEY || !process.env.CIRCLE_ENTITY_SECRET || !process.env.CIRCLE_WALLET_ID || !process.env.CIRCLE_USDC_TOKEN_ID) {
+        return { success: false, error: 'Crypto payouts not configured' }
+      }
       try {
-        // Circle Payouts API for USDC. Sandbox must be opted into explicitly —
-        // previously this always hit the sandbox regardless of environment,
-        // so a "successful" payout never actually moved real money.
-        const circleBaseUrl = process.env.CIRCLE_MODE === 'sandbox'
-          ? 'https://payout-sandbox.circle.com' : 'https://api.circle.com'
-        const res = await fetch(`${circleBaseUrl}/v1/payouts`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${process.env.CIRCLE_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            idempotencyKey: payoutId,
-            source: { type: 'wallet', id: process.env.CIRCLE_WALLET_ID },
-            destination: {
-              type: 'blockchain',
-              chain: accountDetails.chain || 'ETH',
-              address: accountDetails.wallet_address,
-            },
-            amount: { amount: amount.toFixed(2), currency: 'USD' },
-            metadata: { beneficiaryEmail: accountDetails.email },
-          }),
+        const { initiateDeveloperControlledWalletsClient } = require('@circle-fin/developer-controlled-wallets')
+        const client = initiateDeveloperControlledWalletsClient({
+          apiKey: process.env.CIRCLE_API_KEY,
+          entitySecret: process.env.CIRCLE_ENTITY_SECRET,
         })
-        const data = await res.json()
-        return { success: !!data.data?.id, transactionId: data.data?.id, error: data.message }
-      } catch (e: any) { return { success: false, error: e.message } }
+        const res = await client.createTransaction({
+          walletId: process.env.CIRCLE_WALLET_ID,
+          destinationAddress: accountDetails.wallet_address,
+          tokenId: process.env.CIRCLE_USDC_TOKEN_ID,
+          amount: [amount.toFixed(2)],
+          fee: { type: 'level', config: { feeLevel: 'MEDIUM' } },
+        })
+        return { success: !!res.data?.id, transactionId: res.data?.id }
+      } catch (e: any) { return { success: false, error: e.response?.data?.message ?? e.message } }
     }
 
     // ── CHIPPER CASH ─────────────────────────────────────────────────
