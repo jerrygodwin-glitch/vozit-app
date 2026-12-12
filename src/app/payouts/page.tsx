@@ -89,8 +89,11 @@ const COUNTRIES = [
 // its official SVG (Wikimedia Commons, purple #813fd6) — the source file
 // is a full wordmark logo, so only the compact geometric mark is used
 // here rather than squishing the whole wide wordmark into a small slot.
-// Flutterwave and Chipper Cash have no verified source and keep their
-// emoji placeholder rather than risk a hand-drawn, inaccurate knockoff.
+// Flutterwave: the official icon-mark SVG from flutterwave.com's own
+// brand/press kit (flutterwave.com/us/press-kit, Icon_FullColor.svg),
+// paths unaltered per their brand guidelines (no recolor/stretch/effects).
+// Chipper Cash still has no verified source and keeps its emoji placeholder
+// rather than risk a hand-drawn, inaccurate knockoff.
 const PROVIDER_LOGOS: Record<string, JSX.Element> = {
   stripe: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="#635BFF"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg>
@@ -105,6 +108,20 @@ const PROVIDER_LOGOS: Record<string, JSX.Element> = {
   ),
   paypal: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="#002991"><path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z"/></svg>
+  ),
+  flutterwave: (
+    <svg width="22" height="22" viewBox="0 0 272.6 241.3">
+      <path fill="#009A46" d="M48.2,79.9c0-9.4,2.7-17.4,8.5-23.1l10,10c-11.1,11.1-1.4,45.6,30.3,77.3s66.2,41.4,77.3,30.3l10,10
+        c-18.8,18.8-61.5,5.4-97.3-30.3C62.2,129.2,48.2,101.1,48.2,79.9z"/>
+      <path fill="#FF5805" d="M111.3,193c-9.4,0-17.4-2.7-23.1-8.5l10-10c11.1,11.1,45.6,1.4,77.3-30.3s41.4-66.2,30.3-77.3l10-10
+        c18.8,18.8,5.4,61.5-30.3,97.3C160.6,179,132.5,193,111.3,193z"/>
+      <path fill="#F5AFCB" d="M188.8,139.8c-6.1-17.5-18.5-36.2-34.9-52.6c-35.8-35.8-78.5-49.1-97.3-30.3l0,0c-1.3,1.3-0.2,4.7,2.6,7.4
+        s6.1,3.9,7.4,2.6c11.1-11.1,45.6-1.4,77.3,30.3c15,15,26.2,31.8,31.6,47.3c4.7,13.6,4.3,24.6-1.2,30.1l0,0
+        c-1.3,1.3-0.2,4.6,2.6,7.4s6.1,3.9,7.4,2.6C193.8,174.9,195.4,159,188.8,139.8z"/>
+      <path fill="#FF9B00" d="M215.8,56.9c-9.6-9.6-25.5-11.3-44.7-4.6c-17.5,6.1-36.2,18.5-52.6,34.9c-35.8,35.8-49.1,78.5-30.3,97.3l0,0
+        c1.3,1.3,4.7,0.2,7.4-2.6s3.9-6.1,2.6-7.4c-11.1-11.1-1.4-45.6,30.3-77.3c15-15,31.8-26.2,47.2-31.6c13.6-4.7,24.6-4.3,30.1,1.2
+        l0,0c1.3,1.3,4.6,0.2,7.4-2.6S217.1,58.2,215.8,56.9z"/>
+    </svg>
   ),
   worldremit: (
     <svg width="22" height="22" viewBox="50 50 220 220" fill="#813fd6">
