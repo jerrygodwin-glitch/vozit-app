@@ -97,8 +97,9 @@ const COUNTRIES = [
 // Flutterwave: the official icon-mark SVG from flutterwave.com's own
 // brand/press kit (flutterwave.com/us/press-kit, Icon_FullColor.svg),
 // paths unaltered per their brand guidelines (no recolor/stretch/effects).
-// Chipper Cash still has no verified source and keeps its emoji placeholder
-// rather than risk a hand-drawn, inaccurate knockoff.
+// Chipper Cash: the real "C" icon-mark, pulled directly from
+// chippercash.com's own live site favicon (transparent-background PNG),
+// embedded as a data URI since no official SVG source was found.
 const PROVIDER_LOGOS: Record<string, JSX.Element> = {
   stripe: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="#635BFF"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg>
@@ -133,6 +134,15 @@ const PROVIDER_LOGOS: Record<string, JSX.Element> = {
         c1.3,1.3,4.7,0.2,7.4-2.6s3.9-6.1,2.6-7.4c-11.1-11.1-1.4-45.6,30.3-77.3c15-15,31.8-26.2,47.2-31.6c13.6-4.7,24.6-4.3,30.1,1.2
         l0,0c1.3,1.3,4.6,0.2,7.4-2.6S217.1,58.2,215.8,56.9z"/>
     </svg>
+  ),
+  chipper: (
+    <img
+      src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAMHSURBVHgBxZc7bxNBEIDnojQ8hF0CEuTKgILjDiQwCQ0EfJZITaSkAYGgoADxaigSKB0rjiE0iUhCyyNGQEdsC8r4IUTpO/+Bu3+wzPjOx97dnvfOjpRPmjja252Zndmd3VUgIoyxJP7cRJlCSaOoKEnns4Wio9RRfqJ8VhTFgv0ADasoyygmi8c6jYVBoRmj5Nnw5CEuzqzbbP9os6jRwI5pFmLcNC1WLK6yqzM32PjZCXboyLGunDh5il3DNvqm60Y/J9IDzZyU3r5z1zUoE+ob4kg7NBLMznnA+PvNre4MoxrnZQUjEuJEUuRAYMEtLr0ayDAvpENAXhR6D5s482GNSyKhkm3FcWADf+Z7DhlGB2auZ8HodITpymQuQU7TIJU65/Yvl8uwU/4KYfz+VYNJp79DAYvVw17uPYQtuPEzE2y3UmVh0MKjPqKxtEt8mN21gH8W/ErCjPfZYi6WZYU6UQk6vzCCoZjm47KDoRSxtvYGxsZOg4xEIgHfv4lT8SWoe4ocmPQ6EBx8GXNOEhVyNKdlA+3VSs3flB4F+1Rz6QgWniZQJuPF82fdaEhQFUoE33L4aHDQDwxpJkYE4jACBwylgC4Obmmk/NG+5jEMI3YESMfW9nagnVLDYdE23OP3BZ10EfawFFEtOX/hor/bHqWgwbskWu2Vag2q1cAKlsz+Q6A95a2ERD1WIaIiI4PuDDTTiIVovleKTVkaolRD+hZmnMYKsNcesy+dHkXH+9wBKL/8mdBoNNmjx0/63hvq2MfHupsIJjiOV4ol6a2nh+zesLj0WjR7lWx36wAeizr+FPjV8eD+Pf+WGYi5uVuo56m/ueDY9BSil2A/Llxo4DBO0Nh3b0v+Zt2xBR4HnJfMFRA48fdPK1Yhor50IgpmrpMN/tU0yn+lsGBuZvHfj8AdUlQd6TxoNltQXC1Bs9UKGKU+WjYLuZwWdnLqKLO90PeFHeTDhHOC6sMyGx7SkYRBYXY0Nlg8TMewKtOvQETY/+f5NNi3KBXEz/NdlE9Rn+f/AEn99c2mbR5YAAAAAElFTkSuQmCC"
+      alt="Chipper Cash"
+      width={22}
+      height={22}
+      style={{ display: 'block' }}
+    />
   ),
   worldremit: (
     <svg width="22" height="22" viewBox="50 50 220 220" fill="#813fd6">
