@@ -75,6 +75,13 @@ function timeAgo(iso: string) {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
+// 48200 -> "48.2K", same compact style used on the report detail page.
+function formatViewCount(n: number) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M'
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K'
+  return String(n)
+}
+
 // Reports/assignments now arrive as props from the server-rendered page
 // (see page.tsx) instead of being fetched here in a useEffect. Confirmed
 // directly: the old client-only fetch meant the server-rendered HTML
@@ -201,7 +208,7 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
                       </div>
                       <div style={{ flex: 1, padding: '8px 12px' }}>
                         <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3 }}>{r.title}</div>
-                        <div style={{ fontSize: 12, color: '#0a8fe8', marginTop: 4 }}>{r.location_name} · {timeAgo(r.created_at)}</div>
+                        <div style={{ fontSize: 12, color: '#0a8fe8', marginTop: 4 }}>{r.location_name} · {timeAgo(r.created_at)}{r.view_count > 0 && ` · ${formatViewCount(r.view_count)} views`}</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
                           <span style={{ fontSize: 12, color: '#16A34A', fontWeight: 600 }}>▲ {r.upvotes || 0}</span>
                           <span style={{ fontSize: 12, color: '#666' }}>{r.credibility_pct}% credibility</span>

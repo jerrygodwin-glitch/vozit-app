@@ -7,6 +7,8 @@ const TC:Record<string,{c:string,bg:string,l:string}>={starter:{c:'#22C55E',bg:'
 // brought in line with that one, so the two reporter identity/credibility
 // stats should read on the feed exactly how they already do there.
 function timeAgo(iso:string){if(!iso)return'';const mins=Math.floor((Date.now()-new Date(iso).getTime())/60000);if(mins<1)return'just now';if(mins<60)return`${mins}m ago`;const hrs=Math.floor(mins/60);if(hrs<24)return`${hrs}h ago`;return`${Math.floor(hrs/24)}d ago`}
+// 48200 -> "48.2K", same compact style used on the report detail page.
+function formatViewCount(n:number){if(n>=1000000)return(n/1000000).toFixed(1).replace(/\.0$/,'')+'M';if(n>=1000)return(n/1000).toFixed(1).replace(/\.0$/,'')+'K';return String(n)}
 const REGIONS=['America','Europe','Middle East','Asia','Africa','Oceania']
 // Matching only the literal region name missed almost everything, since
 // location text is normally "City, State, Country" (e.g. "Rockville,
@@ -77,7 +79,7 @@ export function FeedClient({reports:initialReports,pageSize=30}:{reports:any[],p
           </div>
           <div style={{flex:1,padding:'3px 10px 4px',minWidth:0}}>
             <div style={{fontSize:13,fontWeight:700,color:'#1a1a1a',lineHeight:1.3,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.update_count>1&&<span style={{color:'#FE3D07',marginRight:4}}>{'\u{1F534}'} {r.update_count} updates {'·'} </span>}{r.title}</div>
-            <div style={{fontSize:11,color:'#0a8fe8',lineHeight:1.3,marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.location_name}{r.location_name&&' \u00b7 '}{timeAgo(r.created_at)}</div>
+            <div style={{fontSize:11,color:'#0a8fe8',lineHeight:1.3,marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.location_name}{r.location_name&&' \u00b7 '}{timeAgo(r.created_at)}{r.view_count>0&&` \u00b7 ${formatViewCount(r.view_count)} views`}</div>
             <div style={{display:'flex',alignItems:'center',gap:8,marginTop:3}}>
               <span style={{fontSize:11,color:'#16A34A',fontWeight:600}}>{'\u25b2'} {r.upvotes||0}</span>
               <span style={{fontSize:11,color:'#666'}}>{r.credibility_pct}% credibility</span>
