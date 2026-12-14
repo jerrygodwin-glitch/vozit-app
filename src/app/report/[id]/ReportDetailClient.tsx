@@ -18,7 +18,27 @@ const FLOAT_POSITIONS=[
   {right:'6%',top:'45%'},{left:'40%',top:'12%'},{left:'30%',top:'38%'},{right:'22%',top:'18%'},
 ]
 
-export function ReportDetailClient({report:r,seriesReports,viewerCountry}:{report:any,seriesReports:any[],viewerCountry?:string|null}){const router=useRouter();const{user}=useAuth();const[voted,setVoted]=useState<'up'|'down'|null>(null);const[votes,setVotes]=useState({up:r.upvotes,down:r.downvotes});const t=TC[r.user?.tier||'starter']||TC.starter
+// 48200 -> "48.2K", 1340000 -> "1.3M" -- same compact style every major
+// video platform uses for view counts, so VozIt's numbers read the same way.
+function formatViewCount(n:number):string{
+  if(n>=1000000)return(n/1000000).toFixed(1).replace(/\.0$/,'')+'M'
+  if(n>=1000)return(n/1000).toFixed(1).replace(/\.0$/,'')+'K'
+  return String(n)
+}
+
+export function ReportDetailClient({report:r,seriesReports,viewerCountry}:{report:any,seriesReports:any[],viewerCountry?:string|null}){const router=useRouter();const{user}=useAuth();const[voted,setVoted]=useState<'up'|'down'|null>(null);const[votes,setVotes]=useState({up:r.upvotes,down:r.downvotes});const[viewCount,setViewCount]=useState(r.view_count||0);const t=TC[r.user?.tier||'starter']||TC.starter
+
+// Record a real view once per tab per report -- sessionStorage guard stops
+// a refresh or back/forward nav from re-counting in the same tab; the
+// server also de-dupes per IP+report (see /api/reports/view) for anyone
+// who clears storage or opens a new tab within the same window.
+useEffect(()=>{
+  const key=`vz_viewed_${r.id}`
+  if(sessionStorage.getItem(key))return
+  sessionStorage.setItem(key,'1')
+  fetch('/api/reports/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({report_id:r.id})})
+    .then(res=>res.json()).then(d=>{if(typeof d?.view_count==='number')setViewCount(d.view_count)}).catch(()=>{})
+},[r.id])
 const crisisResource=r.show_crisis_resources?getCrisisResource(viewerCountry):null
 
 // On-demand translation — never touches the original fields, purely a
@@ -350,7 +370,7 @@ return(<div style={{background:'#fff',minHeight:'100vh'}}><div style={{backgroun
     @keyframes vzEndCardFade{from{opacity:0}to{opacity:1}}
   `}</style>
 </div>:<div style={{height:200,background:'#0a1e30',display:'flex',alignItems:'center',justifyContent:'center'}}><span style={{color:'rgba(255,255,255,0.2)'}}>Video processing...</span></div>}
-<div style={{maxWidth:600,margin:'0 auto',padding:'14px 16px 60px'}}><h1 style={{fontSize:18,fontWeight:700,color:'#1a1a1a',lineHeight:1.4,marginBottom:4}}>{displayTitle}</h1><div style={{fontSize:12,color:'#00AACC',fontWeight:500,marginBottom:12,display:'flex',alignItems:'center',gap:8}}><span>{r.location_name} · {new Date(r.created_at).toLocaleDateString()}</span>
+<div style={{maxWidth:600,margin:'0 auto',padding:'14px 16px 60px'}}><h1 style={{fontSize:18,fontWeight:700,color:'#1a1a1a',lineHeight:1.4,marginBottom:4}}>{displayTitle}</h1><div style={{fontSize:12,color:'#00AACC',fontWeight:500,marginBottom:12,display:'flex',alignItems:'center',gap:8}}><span>{r.location_name} · {new Date(r.created_at).toLocaleDateString()}{viewCount>0&&` · ${formatViewCount(viewCount)} views`}</span>
 <button onClick={()=>showTranslation?setShowTranslation(false):loadTranslation()} disabled={translating} style={{fontSize:11,color:'#999',background:'none',border:'none',cursor:'pointer',fontFamily:'inherit',textDecoration:'underline',padding:0}}>{translating?'Translating…':showTranslation?'Show original':'🌐 See translation'}</button>
 </div>
 {translateError&&<div style={{fontSize:11,color:'#DC2626',marginBottom:8}}>{translateError}</div>}

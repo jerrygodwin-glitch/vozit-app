@@ -2,6 +2,7 @@
 import { createServerClient, createAdminClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { headers } from 'next/headers'
+import { createHash } from 'crypto'
 import { isExclusivelyHeld } from '@/lib/exclusive-hold'
 
 export const dynamic = 'force-dynamic'
@@ -34,20 +35,19 @@ export default async function EmbedPage({ params }: { params: { id: string } }) 
     return <div style={{ padding: 40, textAlign: 'center', fontFamily: 'system-ui', color: '#999' }}>This report is temporarily unavailable under an active exclusive license.</div>
   }
 
-  // Track embed view (non-blocking)
-  admin.from('embed_views').upsert({
+  // Track embed view (non-blocking). Previously wrote referrer_domain/
+  // view_count/last_seen and called an increment_embed_views() RPC —
+  // none of which exist on the real embed_views table/DB, so every embed
+  // view has failed silently since this was built (table always had 0
+  // rows). Fixed to match the table's actual columns: one row per view,
+  // counted by querying the table rather than maintaining a counter.
+  const forwardedFor = headersList.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const ip = forwardedFor || headersList.get('x-real-ip') || 'unknown'
+  const ipHash = createHash('sha256').update(ip).digest('hex')
+  admin.from('embed_views').insert({
     report_id: report.id,
-    referrer_domain: refererDomain,
-    referrer_url: referer || null,
-    view_count: 1,
-    last_seen: new Date().toISOString(),
-  }, {
-    onConflict: 'report_id,referrer_domain',
-  }).then(() => {
-    // Increment view count for existing entries
-    admin.rpc('increment_embed_views', {
-      rid: report.id, domain: refererDomain,
-    })
+    referrer: referer || refererDomain,
+    ip_hash: ipHash,
   })
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://vozit.net'
