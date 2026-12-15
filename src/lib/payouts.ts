@@ -1,5 +1,6 @@
 // @ts-nocheck
 import type { ReporterTier } from '@/types'
+import { randomUUID } from 'crypto'
 
 // ── ALL PAYOUT PROVIDERS ─────────────────────────────────────────────
 export const PAYOUT_PROVIDERS = {
@@ -179,7 +180,7 @@ export async function executePayout(
     // ── WISE (TRANSFERWISE) ──────────────────────────────────────────
     case 'wise': {
       if (!process.env.WISE_API_KEY) return { success: false, error: 'Wise not configured' }
-      const baseUrl = 'https://api.transferwise.com'
+      const baseUrl = process.env.WISE_MODE === 'live' ? 'https://api.transferwise.com' : 'https://api.sandbox.transferwise.com'
       const headers = { 'Authorization': `Bearer ${process.env.WISE_API_KEY}`, 'Content-Type': 'application/json' }
       try {
         // 1. Create quote
@@ -215,7 +216,7 @@ export async function executePayout(
           method: 'POST', headers,
           body: JSON.stringify({
             targetAccount: recipientId, quoteUuid: quote.id,
-            customerTransactionId: `VZ_WISE_${payoutId}`,
+            customerTransactionId: randomUUID(),
             details: { reference: 'VozIt reporter payout' },
           }),
         })
