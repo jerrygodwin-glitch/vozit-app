@@ -180,7 +180,7 @@ export async function executePayout(
     // ── WISE (TRANSFERWISE) ──────────────────────────────────────────
     case 'wise': {
       if (!process.env.WISE_API_KEY) return { success: false, error: 'Wise not configured' }
-      const baseUrl = process.env.WISE_MODE === 'live' ? 'https://api.transferwise.com' : 'https://api.sandbox.transferwise.com'
+      const baseUrl = process.env.WISE_MODE === 'live' ? 'https://api.transferwise.com' : 'https://api.wise-sandbox.com'
       const headers = { 'Authorization': `Bearer ${process.env.WISE_API_KEY}`, 'Content-Type': 'application/json' }
       try {
         // 1. Create quote
