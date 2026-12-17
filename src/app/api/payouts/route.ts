@@ -332,10 +332,28 @@ export async function POST(req: NextRequest) {
           amount,
           provider: p,
         })
+      } else if (result.insufficientFunds) {
+        // VozIt's own balance with this specific provider can't cover the
+        // payout right now — this isn't the reporter's fault and isn't a
+        // real failure, just needs a human (Jerry) to top up that
+        // provider's account. Surfaced via the same Sentry channel used
+        // for every other error needing attention, tagged distinctly so
+        // it reads as "needs a top-up" rather than a bug to investigate.
+        if (payout) {
+          await admin.from('payouts').update({ status: 'delayed', failure_reason: result.error || 'Insufficient provider balance' }).eq('id', payout.id)
+        }
+        captureError(new Error(`Payout delayed — insufficient ${p} balance for $${amount} (payout ${payout.id})`), {
+          route: '/api/payouts', provider: p, amount, payoutId: payout.id, reason: 'insufficient_funds',
+        })
+        return NextResponse.json({
+          ok: true,
+          status: 'delayed',
+          message: 'Payout delayed/in process',
+        })
       } else {
         // Payout failed
         if (payout) {
-          await admin.from('payouts').update({ status: 'failed' }).eq('id', payout.id)
+          await admin.from('payouts').update({ status: 'failed', failure_reason: result.error || null }).eq('id', payout.id)
         }
         return NextResponse.json({
           error: 'Payout failed',

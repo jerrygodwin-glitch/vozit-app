@@ -121,13 +121,28 @@ export function validatePayoutRequest(amount: number, provider: PayoutProvider, 
   return { valid: true }
 }
 
+// Each payout provider holds its own separate balance of VozIt's money —
+// there's no automatic bridge moving funds between them, so a transfer can
+// fail purely because VozIt's balance with THAT specific provider hasn't
+// been topped up yet, not because of anything wrong with the reporter's
+// account. Callers use this flag to treat that case as "delayed, needs a
+// manual top-up" rather than a hard failure. No provider's docs give a
+// single reliable error code for this across the board, so this is a
+// best-effort text match on whatever error message comes back — checks
+// for "balance" too, not just "insufficient", since providers phrase this
+// differently.
+function looksLikeInsufficientFunds(message?: string | null): boolean {
+  if (!message) return false
+  return /insufficient|not enough (funds|balance)|low balance/i.test(message)
+}
+
 // ── PROVIDER EXECUTION ───────────────────────────────────────────────
 // payoutId is OUR stable payout_records/payouts row id — used as the
 // idempotency key/reference with every provider so a retried or
 // double-submitted request can't move money twice for the same payout.
 export async function executePayout(
   provider: PayoutProvider, amount: number, accountDetails: any, payoutId: string
-): Promise<{ success: boolean; transactionId?: string; error?: string }> {
+): Promise<{ success: boolean; transactionId?: string; error?: string; insufficientFunds?: boolean }> {
   switch (provider) {
 
     // ── STRIPE CONNECT ───────────────────────────────────────────────
@@ -135,13 +150,28 @@ export async function executePayout(
       if (!process.env.STRIPE_SECRET_KEY) return { success: false, error: 'Stripe not configured' }
       try {
         const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
+
+        // Proactive check — a Connect transfer moves money out of VozIt's
+        // own Stripe balance, which is separate from the reporter's
+        // destination account, so this can fail purely because VozIt's
+        // balance hasn't caught up with licensing/ad revenue yet.
+        const balance = await stripe.balance.retrieve()
+        const usdAvailableCents = (balance.available || [])
+          .filter((b: any) => b.currency === 'usd')
+          .reduce((sum: number, b: any) => sum + b.amount, 0)
+        if (usdAvailableCents < Math.round(amount * 100)) {
+          return { success: false, error: 'Insufficient VozIt Stripe balance to cover this payout', insufficientFunds: true }
+        }
+
         const transfer = await stripe.transfers.create({
           amount: Math.round(amount * 100), currency: 'usd',
           destination: accountDetails.stripe_account_id,
           description: 'VozIt reporter payout',
         }, { idempotencyKey: `vz_payout_${payoutId}` })
         return { success: true, transactionId: transfer.id }
-      } catch (e: any) { return { success: false, error: e.message } }
+      } catch (e: any) {
+        return { success: false, error: e.message, insufficientFunds: e.code === 'balance_insufficient' || looksLikeInsufficientFunds(e.message) }
+      }
     }
 
     // ── PAYONEER ─────────────────────────────────────────────────────
@@ -154,8 +184,8 @@ export async function executePayout(
           body: JSON.stringify({ payee_id: accountDetails.payoneer_id, amount, currency: 'USD', description: 'VozIt payout', client_reference_id: `VZ_${payoutId}` }),
         })
         const data = await res.json()
-        return { success: res.ok, transactionId: data.payout_id, error: data.error }
-      } catch (e: any) { return { success: false, error: e.message } }
+        return { success: res.ok, transactionId: data.payout_id, error: data.error, insufficientFunds: !res.ok ? looksLikeInsufficientFunds(data.error) : undefined }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     // ── FLUTTERWAVE ──────────────────────────────────────────────────
@@ -173,8 +203,9 @@ export async function executePayout(
           }),
         })
         const data = await res.json()
-        return { success: data.status === 'success', transactionId: data.data?.id?.toString(), error: data.message }
-      } catch (e: any) { return { success: false, error: e.message } }
+        const success = data.status === 'success'
+        return { success, transactionId: data.data?.id?.toString(), error: data.message, insufficientFunds: !success ? looksLikeInsufficientFunds(data.message) : undefined }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     // ── WISE (TRANSFERWISE) ──────────────────────────────────────────
@@ -222,14 +253,23 @@ export async function executePayout(
         })
         const transfer = await transferRes.json()
 
-        // 4. Fund transfer
-        await fetch(`${baseUrl}/v3/profiles/${process.env.WISE_PROFILE_ID}/transfers/${transfer.id}/payments`, {
+        // 4. Fund transfer — the response was previously never checked, so
+        // a failed funding call (e.g. insufficient balance in VozIt's Wise
+        // account) was silently reported as success below regardless of
+        // what Wise actually did with the money.
+        const fundRes = await fetch(`${baseUrl}/v3/profiles/${process.env.WISE_PROFILE_ID}/transfers/${transfer.id}/payments`, {
           method: 'POST', headers,
           body: JSON.stringify({ type: 'BALANCE' }),
         })
+        const fund = await fundRes.json()
+        const funded = fund.status === 'COMPLETED' || fund.status === 'OK'
+        if (!funded) {
+          const msg = fund.errors?.[0]?.message || fund.error || fund.message || 'Wise funding failed'
+          return { success: false, error: msg, insufficientFunds: fund.errors?.[0]?.code === 'payment-intent.balance.insufficient-funds' || looksLikeInsufficientFunds(msg) }
+        }
 
         return { success: true, transactionId: transfer.id?.toString() }
-      } catch (e: any) { return { success: false, error: e.message } }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     // ── PAYPAL ────────────────────────────────────────────────────────
@@ -268,12 +308,25 @@ export async function executePayout(
           }),
         })
         const payout = await payoutRes.json()
-        return {
-          success: payout.batch_header?.batch_status !== 'DENIED',
-          transactionId: payout.batch_header?.payout_batch_id,
-          error: payout.batch_header?.batch_status === 'DENIED' ? 'Payout denied' : undefined,
+
+        // payoutRes.ok was never checked before — if the batch request
+        // itself failed outright (e.g. PAYPAL returns a top-level error
+        // like INSUFFICIENT_FUNDS instead of a batch_header at all), the
+        // old check (`batch_header?.batch_status !== 'DENIED'`) evaluated
+        // undefined !== 'DENIED', which is true — a hard API failure was
+        // silently reported as success.
+        if (!payoutRes.ok) {
+          const msg = payout.message || payout.name || 'PayPal payout request failed'
+          return { success: false, error: msg, insufficientFunds: payout.name === 'INSUFFICIENT_FUNDS' || looksLikeInsufficientFunds(msg) }
         }
-      } catch (e: any) { return { success: false, error: e.message } }
+
+        const denied = payout.batch_header?.batch_status === 'DENIED'
+        return {
+          success: !denied,
+          transactionId: payout.batch_header?.payout_batch_id,
+          error: denied ? 'Payout denied' : undefined,
+        }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     // ── CRYPTO (USDC via Circle Developer-Controlled Wallets) ────────
@@ -307,8 +360,12 @@ export async function executePayout(
           amount: [amount.toFixed(2)],
           fee: { type: 'level', config: { feeLevel: 'MEDIUM' } },
         })
-        return { success: !!res.data?.id, transactionId: res.data?.id }
-      } catch (e: any) { return { success: false, error: e.response?.data?.message ?? e.message } }
+        const success = !!res.data?.id
+        return { success, transactionId: res.data?.id, error: success ? undefined : (res.data?.message || 'Circle transaction failed'), insufficientFunds: !success ? looksLikeInsufficientFunds(res.data?.message) : undefined }
+      } catch (e: any) {
+        const msg = e.response?.data?.message ?? e.message
+        return { success: false, error: msg, insufficientFunds: looksLikeInsufficientFunds(msg) }
+      }
     }
 
     // ── CHIPPER CASH ─────────────────────────────────────────────────
@@ -326,8 +383,9 @@ export async function executePayout(
           }),
         })
         const data = await res.json()
-        return { success: data.status === 'success', transactionId: data.data?.id?.toString(), error: data.message }
-      } catch (e: any) { return { success: false, error: e.message } }
+        const success = data.status === 'success'
+        return { success, transactionId: data.data?.id?.toString(), error: data.message, insufficientFunds: !success ? looksLikeInsufficientFunds(data.message) : undefined }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     // ── REMITLY ──────────────────────────────────────────────────────
@@ -359,8 +417,9 @@ export async function executePayout(
           }),
         })
         const data = await res.json()
-        return { success: !!data.id, transactionId: data.id?.toString(), error: data.error }
-      } catch (e: any) { return { success: false, error: e.message } }
+        const success = !!data.id
+        return { success, transactionId: data.id?.toString(), error: data.error, insufficientFunds: !success ? looksLikeInsufficientFunds(data.error) : undefined }
+      } catch (e: any) { return { success: false, error: e.message, insufficientFunds: looksLikeInsufficientFunds(e.message) } }
     }
 
     default:

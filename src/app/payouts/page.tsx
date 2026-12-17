@@ -40,6 +40,7 @@ const PAYOUTS_STRINGS = {
   couldNotSaveCountry: 'Could not save your country:',
   couldNotConnect: 'Could not connect provider',
   payoutRequestFailed: 'Payout request failed',
+  payoutDelayed: 'Payout delayed/in process',
   sentTo: 'sent to',
   loading: 'Loading...',
 }
@@ -331,6 +332,7 @@ export default function Payouts() {
       const d = await res.json()
       if (!res.ok) setPayoutMsg(d.error || tr.payoutRequestFailed)
       else if (d.status === 'pending_review') setPayoutMsg(d.message)
+      else if (d.status === 'delayed') { setPayoutMsg(tr.payoutDelayed); await load() }
       else { setPayoutMsg(`✓ $${d.amount} ${tr.sentTo} ${d.provider}`); setAmount(''); await load() }
     } catch (e: any) { setPayoutMsg(e.message) }
     setPayoutLoading(false)
@@ -437,7 +439,7 @@ export default function Payouts() {
                   <div style={{ fontSize: 13, fontWeight: 600 }}>${Number(p.amount).toFixed(2)} via {p.provider}</div>
                   <div style={{ fontSize: 11, color: '#999' }}>{new Date(p.created_at).toLocaleDateString()}</div>
                 </div>
-                <span style={{ fontSize: 11, fontWeight: 600, color: p.status === 'completed' ? '#22C55E' : p.status === 'failed' ? '#DC2626' : '#CA8A04' }}>{p.status}</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: p.status === 'completed' ? '#22C55E' : p.status === 'failed' ? '#DC2626' : '#CA8A04' }}>{p.status === 'delayed' ? tr.payoutDelayed : p.status}</span>
               </div>
             ))}
           </>
