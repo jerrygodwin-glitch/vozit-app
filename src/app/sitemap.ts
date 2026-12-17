@@ -5,6 +5,13 @@ import { excludeExclusiveHoldFilter } from '@/lib/exclusive-hold'
 
 const BASE = 'https://www.vozit.net'
 
+// Without this, Next.js generates sitemap.xml once at build time and never
+// again — a report unpublished/removed between deploys (e.g. a takedown,
+// or the 2026-12-17 cleanup of test/QA content) stays listed in the live
+// sitemap indefinitely, confirmed directly: unpublishing 35 reports had no
+// effect on the served sitemap.xml until this was added.
+export const revalidate = 3600
+
 // Plain policy pages with no dynamic content — each gets a fixed
 // lastModified since there's no per-page "updated at" to query; update this
 // list if a new one gets added under src/app/policies/.
