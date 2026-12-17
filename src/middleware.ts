@@ -26,9 +26,15 @@ export async function middleware(req: NextRequest) {
   // so Google's AdSense review reported ads.txt as "not found" even though
   // it was served correctly at the www version. That redirect is now done
   // here instead, so it can exempt the crawler files the apex domain needs
-  // to serve directly.
+  // to serve directly. '/' is exempted too — AdSense's site-ownership
+  // verification (the <meta name="google-adsense-account"> tag check)
+  // doesn't follow redirects either, confirmed directly after it failed
+  // with "Couldn't verify your site" while vozit.net/ still 308'd. The
+  // homepage now serves identically on both domains; layout.tsx sets a
+  // canonical link to www.vozit.net so this doesn't read as duplicate
+  // content.
   const host = req.headers.get('host') || ''
-  if (host === 'vozit.net' && path !== '/ads.txt' && path !== '/robots.txt' && path !== '/sitemap.xml') {
+  if (host === 'vozit.net' && path !== '/ads.txt' && path !== '/robots.txt' && path !== '/sitemap.xml' && path !== '/') {
     const url = req.nextUrl.clone()
     url.protocol = 'https'
     url.host = 'www.vozit.net'

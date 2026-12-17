@@ -10,6 +10,8 @@ export const metadata = {
   title: 'VozIt! — I was there...',
   description: 'Citizen journalism platform — report what you see, earn what you capture',
   viewport: 'width=device-width, initial-scale=1, maximum-scale=1',
+  metadataBase: new URL('https://www.vozit.net'),
+  alternates: { canonical: '/' },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
