@@ -20,6 +20,21 @@ const PUBLIC = ['/auth', '/feed', '/api/mux-webhook', '/api/og', '/api/licensing
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname
 
+  // vozit.net (apex) used to redirect to www.vozit.net via a blanket
+  // Vercel-level domain redirect — removed because ad-network crawlers
+  // (per the ads.txt spec) don't follow redirects when validating ads.txt,
+  // so Google's AdSense review reported ads.txt as "not found" even though
+  // it was served correctly at the www version. That redirect is now done
+  // here instead, so it can exempt the crawler files the apex domain needs
+  // to serve directly.
+  const host = req.headers.get('host') || ''
+  if (host === 'vozit.net' && path !== '/ads.txt' && path !== '/robots.txt' && path !== '/sitemap.xml') {
+    const url = req.nextUrl.clone()
+    url.protocol = 'https'
+    url.host = 'www.vozit.net'
+    return NextResponse.redirect(url, 308)
+  }
+
   // Skip static assets entirely
   // robots.txt/ads.txt: confirmed directly — these never existed as real
   // files, so requests for them fell through to the auth check below like
