@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient, createAdminClient } from '@/lib/supabase-server'
+import { createAdminClient, getAuthedUser } from '@/lib/supabase-server'
 
 export async function GET(req: NextRequest) {
-  const supabase = createServerClient()
+  const { user, supabase } = await getAuthedUser(req)
   const { searchParams } = new URL(req.url)
   const mine = searchParams.get('mine')
 
@@ -11,7 +11,6 @@ export async function GET(req: NextRequest) {
   // accept/reject-for-payment decision. Only meaningful for funded
   // assignments — a $0 coverage request has nothing to accept.
   if (mine === 'review') {
-    const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { data: myAssignments } = await supabase.from('assignments').select('id').eq('created_by', user.id).gt('assignment_fee_pool_usd', 0)
     const ids = (myAssignments || []).map(a => a.id)
@@ -25,7 +24,6 @@ export async function GET(req: NextRequest) {
 
   // Reporter's own assignment-tagged reports and their status.
   if (mine === 'submissions') {
-    const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { data } = await supabase.from('reports')
       .select('id, title, created_at, assignment_accepted, assignment_fee_paid, assignment_review_feedback, assignment:assignments(id, title, assignment_fee_per_report_usd, assignment_fee_pool_usd)')
@@ -56,8 +54,7 @@ export async function GET(req: NextRequest) {
 // (via /api/assignments/fund), but pay_assignment_fee() can never actually
 // pay out against a $0 pool, so there's no way to fake a payout here.
 export async function POST(req: NextRequest) {
-  const supabase = createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { user } = await getAuthedUser(req)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()

@@ -66,6 +66,19 @@ function formatWhen(iso: string): string {
 
 export default function UploadScreen({ route, navigation }: Props) {
   const { videoUri, telemetryUri, telemetryPackage, durationSeconds } = route.params;
+  // Assignment context normally comes straight from nav params, but a resume
+  // after the app was killed only has what's on disk -- the draft-restore
+  // effect below can repopulate this from the saved draft file instead.
+  const [assignmentCtx, setAssignmentCtx] = useState(() =>
+    route.params.assignmentId
+      ? {
+          id: route.params.assignmentId,
+          title: route.params.assignmentTitle ?? '',
+          feePerReport: route.params.assignmentFeePerReport ?? 0,
+          funded: !!route.params.assignmentFunded,
+        }
+      : null
+  );
   const isLive = telemetryPackage.capture_source === 'live_camera';
   const reportId = useMemo(() => videoUri.split('/').pop()?.replace(/\.mp4$/, '') ?? `${Date.now()}`, [videoUri]);
 
@@ -136,6 +149,11 @@ export default function UploadScreen({ route, navigation }: Props) {
       if (draft.language) setLanguage(draft.language);
       if (typeof draft.witnessedFirsthand === 'boolean') setWitnessedFirsthand(draft.witnessedFirsthand);
       if (typeof draft.telemetryConsent === 'boolean') setTelemetryConsent(draft.telemetryConsent);
+      if (draft.assignmentId) {
+        setAssignmentCtx((prev) =>
+          prev ?? { id: draft.assignmentId, title: draft.assignmentTitle ?? '', feePerReport: draft.assignmentFeePerReport ?? 0, funded: !!draft.assignmentFunded }
+        );
+      }
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
@@ -194,10 +212,14 @@ export default function UploadScreen({ route, navigation }: Props) {
           witnessedFirsthand,
           telemetryConsent,
           durationSeconds,
+          assignmentId: assignmentCtx?.id,
+          assignmentTitle: assignmentCtx?.title,
+          assignmentFeePerReport: assignmentCtx?.feePerReport,
+          assignmentFunded: assignmentCtx?.funded,
         })
       );
     } catch {}
-  }, [pendingReportsDir, reportId, headline, what, whereText, locationLat, locationLng, whenHappened, who, why, language, witnessedFirsthand, telemetryConsent, durationSeconds]);
+  }, [pendingReportsDir, reportId, headline, what, whereText, locationLat, locationLng, whenHappened, who, why, language, witnessedFirsthand, telemetryConsent, durationSeconds, assignmentCtx]);
 
   const cleanupLocalFiles = useCallback(() => {
     try {
@@ -315,6 +337,7 @@ export default function UploadScreen({ route, navigation }: Props) {
           location_lng: locationLng,
           mux_upload_id: upData.uploadId,
           content_hash: contentHash,
+          assignment_id: assignmentCtx?.id,
           timezone: telemetryPackage.metadata.timezone,
           original_language: language,
           witnessed_firsthand: witnessedFirsthand,
@@ -387,6 +410,15 @@ export default function UploadScreen({ route, navigation }: Props) {
 
       {step === 'form' && (
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          {!!assignmentCtx && (
+            <View style={styles.assignmentChip}>
+              <Ionicons name="clipboard" size={13} color={theme.colors.orange} />
+              <Text style={styles.assignmentChipText} numberOfLines={1}>
+                For assignment: {assignmentCtx.title}
+                {assignmentCtx.funded ? ` · $${Number(assignmentCtx.feePerReport).toFixed(0)} if accepted` : ' · unfunded coverage request'}
+              </Text>
+            </View>
+          )}
           <Text style={styles.label}>Headline</Text>
           <TextInput
             style={styles.input}
@@ -631,6 +663,17 @@ const styles = StyleSheet.create({
   previewMeta: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11, marginTop: 2 },
 
   scrollContent: { padding: 20, paddingBottom: 40 },
+  assignmentChip: {
+    alignItems: 'center',
+    backgroundColor: '#FEF3E6',
+    borderRadius: 10,
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  assignmentChipText: { color: theme.colors.orange, flexShrink: 1, fontFamily: theme.fonts.bodySemiBold, fontSize: 12 },
   sectionHeading: { color: theme.colors.dark, fontFamily: theme.fonts.headingMedium, fontSize: 15, marginTop: 22, marginBottom: 4 },
   label: { color: theme.colors.dark, fontFamily: theme.fonts.bodySemiBold, fontSize: 13, marginBottom: 6, marginTop: 14 },
   input: {

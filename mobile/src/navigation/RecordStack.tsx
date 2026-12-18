@@ -4,9 +4,25 @@ import RecordScreen from '../screens/RecordScreen';
 import UploadScreen from '../screens/UploadScreen';
 import type { TelemetryPackage } from '../services/TelemetryService';
 
+// Optional assignment context, present when the reporter navigated here from
+// the Assignments tab ("Join Assignment" or "Record Now") rather than the
+// plain Record tab button -- threaded through to Upload so the submitted
+// report can be tagged with assignment_id.
+export type AssignmentRecordContext = {
+  assignmentId: string;
+  assignmentTitle: string;
+  assignmentFeePerReport: number;
+  assignmentFunded: boolean;
+};
+
 export type RecordStackParamList = {
-  Record: undefined;
-  Upload: { videoUri: string; telemetryUri: string; telemetryPackage: TelemetryPackage; durationSeconds: number };
+  Record: AssignmentRecordContext | undefined;
+  Upload: {
+    videoUri: string;
+    telemetryUri: string;
+    telemetryPackage: TelemetryPackage;
+    durationSeconds: number;
+  } & Partial<AssignmentRecordContext>;
 };
 
 const Stack = createNativeStackNavigator<RecordStackParamList>();

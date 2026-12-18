@@ -37,7 +37,8 @@ function PermissionGate({ message, onOpenSettings }: { message: string; onOpenSe
   );
 }
 
-export default function RecordScreen({ navigation }: Props) {
+export default function RecordScreen({ navigation, route }: Props) {
+  const assignmentContext = route.params;
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [locationStatus, setLocationStatus] = useState<Location.PermissionStatus | null>(null);
@@ -199,12 +200,12 @@ export default function RecordScreen({ navigation }: Props) {
 
       try {
         const saved = await saveReportFiles(videoUri, telemetry);
-        navigation.navigate('Upload', { ...saved, telemetryPackage: telemetry, durationSeconds });
+        navigation.navigate('Upload', { ...saved, telemetryPackage: telemetry, durationSeconds, ...assignmentContext });
       } catch {
         Alert.alert('Save failed', 'Could not save your recording. Please try again.');
       }
     },
-    [navigation, saveReportFiles]
+    [navigation, saveReportFiles, assignmentContext]
   );
 
   const startRecording = useCallback(async () => {
@@ -275,11 +276,11 @@ export default function RecordScreen({ navigation }: Props) {
     };
     try {
       const saved = await saveReportFiles(asset.uri, emptyTelemetry);
-      navigation.navigate('Upload', { ...saved, telemetryPackage: emptyTelemetry, durationSeconds });
+      navigation.navigate('Upload', { ...saved, telemetryPackage: emptyTelemetry, durationSeconds, ...assignmentContext });
     } catch {
       Alert.alert('Save failed', 'Could not use that video. Please try again.');
     }
-  }, [facing, saveReportFiles, navigation]);
+  }, [facing, saveReportFiles, navigation, assignmentContext]);
 
   const timerColor =
     elapsed >= RED_AT_SECONDS ? '#ff4444' : elapsed >= YELLOW_AT_SECONDS ? '#ffcc00' : theme.colors.white;
@@ -340,6 +341,15 @@ export default function RecordScreen({ navigation }: Props) {
         </View>
       </View>
 
+      {assignmentContext && (
+        <View pointerEvents="none" style={styles.assignmentBanner}>
+          <Ionicons name="clipboard" size={13} color={theme.colors.white} />
+          <Text style={styles.assignmentBannerText} numberOfLines={1}>
+            Recording for: {assignmentContext.assignmentTitle}
+          </Text>
+        </View>
+      )}
+
       <View pointerEvents="none" style={styles.crosshairWrap}>
         <View style={styles.crosshair} />
       </View>
@@ -394,6 +404,19 @@ const styles = StyleSheet.create({
     paddingTop: 56,
   },
   topRightIcons: { flexDirection: 'row', gap: 20 },
+  assignmentBanner: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(254,61,7,0.85)',
+    borderRadius: 14,
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 10,
+    maxWidth: '85%',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  assignmentBannerText: { color: theme.colors.white, flexShrink: 1, fontFamily: theme.fonts.bodySemiBold, fontSize: 12 },
   crosshairWrap: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   crosshair: { borderColor: 'rgba(255,255,255,0.5)', borderRadius: 4, borderWidth: 1, height: 160, width: 160 },
   timerWrap: { alignItems: 'center', marginTop: 12 },

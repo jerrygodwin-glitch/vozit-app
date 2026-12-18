@@ -2,18 +2,21 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme';
 import HomeStack from './HomeStack';
-import AssignmentsScreen from '../screens/AssignmentsScreen';
-import RecordStack from './RecordStack';
+import AssignmentsStack from './AssignmentsStack';
+import RecordStack, { type RecordStackParamList } from './RecordStack';
 import EarningsStack from './EarningsStack';
 import ProfileScreen from '../screens/ProfileScreen';
 
 export type MainTabParamList = {
   Home: undefined;
   Assignments: undefined;
-  Record: undefined;
+  // Accepts nested params so "Record Now" on an assignment can deep-link
+  // into RecordStack's own Record screen with assignment context attached.
+  Record: NavigatorScreenParams<RecordStackParamList> | undefined;
   Earnings: undefined;
   Profile: undefined;
 };
@@ -53,7 +56,7 @@ export default function MainTabs() {
       />
       <Tab.Screen
         name="Assignments"
-        component={AssignmentsScreen}
+        component={AssignmentsStack}
         options={{
           title: 'Assign',
           tabBarIcon: ({ color, size }) => <Ionicons name="clipboard" color={color} size={size} />,

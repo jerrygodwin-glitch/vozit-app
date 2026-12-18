@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient, createAdminClient } from '@/lib/supabase-server'
+import { createAdminClient, getAuthedUser } from '@/lib/supabase-server'
 import { captureError } from '@/lib/monitoring'
 import { sendPushNotification } from '@/lib/push-notifications'
 
@@ -8,8 +8,7 @@ import { sendPushNotification } from '@/lib/push-notifications'
 // assignment_contributors table has a "Self join" RLS policy (auth.uid() =
 // user_id), so this can safely run on the regular user-scoped client.
 export async function POST(req: NextRequest) {
-  const supabase = createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { user, supabase } = await getAuthedUser(req)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
