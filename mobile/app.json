@@ -1,0 +1,90 @@
+{
+  "expo": {
+    "name": "VozIt!",
+    "slug": "vozit",
+    "scheme": "vozit",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#f0e8d8",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.vozit.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "VozIt! needs camera access so you can film eyewitness video reports.",
+        "NSMicrophoneUsageDescription": "VozIt! needs microphone access to record audio with your video reports.",
+        "NSLocationWhenInUseUsageDescription": "VozIt! records your location with each report so viewers and newsrooms can verify where it happened.",
+        "NSPhotoLibraryUsageDescription": "VozIt! needs photo library access to let you choose or save a video for your report.",
+        "NSPhotoLibraryAddUsageDescription": "VozIt! saves a copy of your recorded reports to your photo library."
+      }
+    },
+    "android": {
+      "package": "com.vozit.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#f0e8d8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 168,
+          "backgroundColor": "#f0e8d8"
+        }
+      ],
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "VozIt! needs camera access so you can film eyewitness video reports.",
+          "microphonePermission": "VozIt! needs microphone access to record audio with your video reports."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "VozIt! records your location with each report so viewers and newsrooms can verify where it happened."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "VozIt! needs photo library access to let you choose or save a video for your report.",
+          "savePhotosPermission": "VozIt! saves a copy of your recorded reports to your photo library.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "VozIt! needs photo library access to let you choose a video for your report."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#FE3D07"
+        }
+      ]
+    ]
+  }
+}
