@@ -7,7 +7,7 @@ import { theme } from '../theme';
 import HomeStack from './HomeStack';
 import AssignmentsScreen from '../screens/AssignmentsScreen';
 import RecordStack from './RecordStack';
-import EarningsScreen from '../screens/EarningsScreen';
+import EarningsStack from './EarningsStack';
 import ProfileScreen from '../screens/ProfileScreen';
 
 export type MainTabParamList = {
@@ -69,7 +69,7 @@ export default function MainTabs() {
       />
       <Tab.Screen
         name="Earnings"
-        component={EarningsScreen}
+        component={EarningsStack}
         options={{
           tabBarIcon: ({ color, size }) => <Ionicons name="cash" color={color} size={size} />,
         }}

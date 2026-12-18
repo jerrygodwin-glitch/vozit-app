@@ -1,7 +1,6 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient, createAdminClient } from '@/lib/supabase-server'
-import { cookies } from 'next/headers'
+import { getAuthedUser, createAdminClient } from '@/lib/supabase-server'
 import { PAYOUT_PROVIDERS, validatePayoutRequest, calculateAvailableBalance, executePayout, type PayoutProvider } from '@/lib/payouts'
 import { fullPayoutScreening, logScreeningResult, type ScreeningResult } from '@/lib/ofac-screening'
 import { rateLimit, RATE_LIMITS } from '@/lib/security'
@@ -11,8 +10,7 @@ import { sendPushNotification } from '@/lib/push-notifications'
 // GET — retrieve payout status, balance, and provider info
 export async function GET(req: NextRequest) {
   try {
-    const supabase = createServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { user, supabase } = await getAuthedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { data: profile } = await supabase
@@ -67,8 +65,7 @@ export async function GET(req: NextRequest) {
 // POST — request payout or connect provider
 export async function POST(req: NextRequest) {
   try {
-    const supabase = createServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { user, supabase } = await getAuthedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     // payouts/earnings only have SELECT RLS policies (a reporter can see
