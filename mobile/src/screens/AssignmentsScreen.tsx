@@ -84,6 +84,10 @@ export default function AssignmentsScreen({ navigation }: Props) {
 
   const joinedAssignments = useMemo(() => assignments.filter(isJoined), [assignments, userId]);
 
+  function goRecordGeneral() {
+    (navigation.getParent() as any)?.navigate('Record', { screen: 'Record' });
+  }
+
   function goRecord(a: Assignment) {
     (navigation.getParent() as any)?.navigate('Record', {
       screen: 'Record',
@@ -157,7 +161,23 @@ export default function AssignmentsScreen({ navigation }: Props) {
             </Text>
 
             {availableList.length === 0 ? (
-              <Text style={styles.emptyText}>No assignments right now. Check back soon.</Text>
+              <View style={styles.emptyWrap}>
+                {urgencyFilter !== 'all' && assignments.length > 0 ? (
+                  <>
+                    <Text style={styles.emptyText}>No {URGENCY[urgencyFilter].label.toLowerCase()} assignments right now.</Text>
+                    <Pressable style={styles.emptyActionButton} onPress={() => setUrgencyFilter('all')}>
+                      <Text style={styles.emptyActionButtonText}>Clear filter</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.emptyText}>No assignments right now. Check back soon.</Text>
+                    <Pressable style={styles.emptyActionButton} onPress={goRecordGeneral}>
+                      <Text style={styles.emptyActionButtonText}>Start a General Report</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
             ) : (
               availableList.map((a) => {
                 const u = URGENCY[a.urgency] ?? URGENCY.medium;
@@ -223,7 +243,12 @@ export default function AssignmentsScreen({ navigation }: Props) {
         ) : (
           <>
             {joinedAssignments.length === 0 && submissions.length === 0 ? (
-              <Text style={styles.emptyText}>You haven't joined any assignments yet.</Text>
+              <View style={styles.emptyWrap}>
+                <Text style={styles.emptyText}>You haven't joined any assignments yet.</Text>
+                <Pressable style={styles.emptyActionButton} onPress={() => setTab('available')}>
+                  <Text style={styles.emptyActionButtonText}>Browse Assignments</Text>
+                </Pressable>
+              </View>
             ) : (
               <>
                 {joinedAssignments.length > 0 && (
@@ -377,7 +402,10 @@ const styles = StyleSheet.create({
   tabPillTextActive: { color: theme.colors.white, fontFamily: theme.fonts.bodySemiBold },
 
   countText: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 12, marginBottom: 10 },
-  emptyText: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 13, paddingVertical: 30, textAlign: 'center' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 30 },
+  emptyText: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 13, textAlign: 'center' },
+  emptyActionButton: { backgroundColor: theme.colors.orange, borderRadius: 10, marginTop: 14, paddingHorizontal: 18, paddingVertical: 10 },
+  emptyActionButtonText: { color: theme.colors.white, fontFamily: theme.fonts.bodySemiBold, fontSize: 13 },
   sectionHeading: { color: theme.colors.dark, fontFamily: theme.fonts.headingMedium, fontSize: 15, marginBottom: 10, marginTop: 6 },
 
   card: {
