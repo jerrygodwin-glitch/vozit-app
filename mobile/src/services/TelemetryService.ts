@@ -12,9 +12,14 @@ import type { EventSubscription } from 'expo-modules-core';
 // Accelerometer/gyroscope/magnetometer/barometer do not -- expo-sensors'
 // measurement types carry no per-reading confidence on either platform
 // (checked the installed package's own type definitions directly) -- so
-// those report accuracy: null rather than a fabricated number. A null is
-// itself real provenance information: it tells a data buyer this sensor's
-// confidence wasn't available to measure, not that it was perfect.
+// those report accuracy: null rather than a fabricated number.
+//
+// accuracy: null means "not exposed by the OS sensor API for this sensor
+// type" -- a schema-level fact true of every reading from these four
+// sensors, not a per-reading sensor failure or dropped packet (a dropped
+// reading is absent from the array entirely, not present with a null
+// accuracy). Full field-by-field semantics for data buyers doing technical
+// diligence: ../../TELEMETRY_SCHEMA.md.
 export type Measured<T> = { value: T; accuracy: number | null };
 
 export type TelemetryReading = {
