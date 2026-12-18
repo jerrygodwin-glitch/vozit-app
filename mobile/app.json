@@ -84,7 +84,8 @@
           "icon": "./assets/icon.png",
           "color": "#FE3D07"
         }
-      ]
+      ],
+      "expo-localization"
     ]
   }
 }

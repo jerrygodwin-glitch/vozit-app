@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme';
 import HomeStack from './HomeStack';
 import AssignmentsScreen from '../screens/AssignmentsScreen';
-import RecordScreen from '../screens/RecordScreen';
+import RecordStack from './RecordStack';
 import EarningsScreen from '../screens/EarningsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
@@ -61,7 +61,7 @@ export default function MainTabs() {
       />
       <Tab.Screen
         name="Record"
-        component={RecordScreen}
+        component={RecordStack}
         options={{
           tabBarLabel: '',
           tabBarButton: (props) => <RecordTabButton {...props} />,
