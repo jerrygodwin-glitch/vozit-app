@@ -47,7 +47,16 @@ export type DeviceMetadata = {
   network_type: string | null;
 };
 
+// Explicit, not inferred from an empty `readings` array -- a live recording
+// that legitimately captured zero readings (sensor failure, permissions
+// revoked mid-recording) would otherwise be indistinguishable from a gallery
+// import. This also drives moderation routing and keeps gallery imports out
+// of the Ground Truth Dividend licensing pool once those exist -- see
+// TELEMETRY_SCHEMA.md.
+export type CaptureSource = 'live_camera' | 'gallery_import';
+
 export type TelemetryPackage = {
+  capture_source: CaptureSource;
   readings: TelemetryReading[];
   metadata: DeviceMetadata;
 };
@@ -143,6 +152,7 @@ export class TelemetryService {
     if (this.metadata) this.metadata.recording_end_utc = new Date().toISOString();
 
     const pkg: TelemetryPackage = {
+      capture_source: 'live_camera',
       readings: this.readings,
       metadata: this.metadata as DeviceMetadata,
     };

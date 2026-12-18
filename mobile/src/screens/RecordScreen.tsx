@@ -193,10 +193,11 @@ export default function RecordScreen({ navigation }: Props) {
     }
 
     // A picked video has no live telemetry -- it wasn't captured through the
-    // app's own sensors in real time, so there's nothing to attach. Flagged
-    // to Jerry: this is a real trust-model gap given the app's whole pitch is
-    // live, sensor-corroborated capture.
+    // app's own sensors in real time, so there's nothing to attach.
+    // capture_source: 'gallery_import' makes that explicit rather than
+    // inferred from the empty readings array -- see TELEMETRY_SCHEMA.md.
     const emptyTelemetry: TelemetryPackage = {
+      capture_source: 'gallery_import',
       readings: [],
       metadata: {
         device_model: null,

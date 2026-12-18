@@ -11,10 +11,58 @@ recording, covering the full duration of the clip.
 
 ```
 TelemetryPackage {
+  capture_source: "live_camera" | "gallery_import"
   readings: TelemetryReading[]   // one entry per second of recording
   metadata: DeviceMetadata       // one entry per recording, not per second
 }
 ```
+
+## `capture_source`
+
+Explicit field, not inferred from an empty `readings` array. A live recording
+that legitimately captured zero readings (sensor failure, permissions revoked
+mid-recording) would otherwise be indistinguishable from a gallery import —
+these are different trust situations and need to stay distinguishable even
+in that edge case.
+
+- `"live_camera"` — recorded through the app's own camera; `readings` reflects
+  whatever the sensors actually captured during the recording.
+- `"gallery_import"` — an existing video picked from the device's gallery;
+  `readings` is always `[]` and most of `metadata` is `null` (see "Reports
+  with no telemetry" below), since the app had no access to the device's
+  sensors while that video was being recorded.
+
+Today this field only lives in the local `TelemetryPackage` JSON on the
+phone — there is no `reports` table column for it yet, since the real
+submit/upload backend hasn't been built. It will need its own column
+(e.g. `reports.capture_source`) once that exists. This is a different concept
+from the existing `reports.submission_channel` column, which records the
+*intake* channel (website / app / Telegram / WhatsApp), not whether the
+footage came from a live camera recording or a gallery pick — both will need
+to exist side by side.
+
+### Rules this field is meant to drive (documented now, not yet implemented)
+
+None of the following is wired up in the app yet — no UI, no scoring, no
+revenue-pool logic exists today. These are the intended rules for when that
+backend work happens:
+
+1. **Credibility and badging.** `live_camera` reports get a higher baseline
+   credibility score and a "Live / Sensor-Verified" badge. `gallery_import`
+   reports get a "Submitted Footage (No Live Telemetry)" label instead.
+2. **Moderation routing.** `gallery_import` reports should get a lower
+   initial trust score and priority human review before wider distribution,
+   relative to `live_camera` reports. If the app ever extracts file/EXIF
+   timestamp or GPS metadata from a gallery video's container (it does not
+   today), that data must be stored as clearly-labeled "unattested metadata"
+   — never merged into the `telemetry.readings` stream, since it was not
+   measured live by this app's own sensors.
+3. **Ground Truth Dividend eligibility.** `gallery_import` reports are
+   excluded entirely from the Ground Truth Dividend telemetry licensing pool
+   and its revenue share, since there's no live sensor data to license. They
+   remain eligible for standard content/ad revenue share once they clear
+   moderation — this exclusion is specific to the telemetry data product,
+   not a penalty on the report itself.
 
 ## `Measured<T>` — the `{value, accuracy}` pair
 
@@ -90,10 +138,11 @@ recorded through the app's camera) has no telemetry to attach — it wasn't
 captured by this app's sensors in real time. Its package looks like:
 
 ```
-{ readings: [], metadata: { recording_start_utc: null, ...the rest null/best-effort } }
+{ capture_source: "gallery_import", readings: [], metadata: { recording_start_utc: null, ...the rest null/best-effort } }
 ```
 
-An empty `readings` array, not a missing package, is the signal that no
-telemetry exists for a report. This is a known product question, not fully
-resolved: whether gallery-picked reports should be flagged differently in
-moderation/credibility scoring given they carry no corroborating sensor data.
+`capture_source: "gallery_import"` is the authoritative signal that no
+telemetry exists for a report — not the empty `readings` array, which on its
+own is ambiguous (see `capture_source` above). How gallery imports should be
+treated differently in moderation, credibility scoring, and revenue sharing
+is documented under `capture_source` above; none of it is implemented yet.
