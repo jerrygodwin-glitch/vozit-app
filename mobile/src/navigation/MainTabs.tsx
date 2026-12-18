@@ -4,7 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme';
-import HomeFeedScreen from '../screens/HomeFeedScreen';
+import HomeStack from './HomeStack';
 import AssignmentsScreen from '../screens/AssignmentsScreen';
 import RecordScreen from '../screens/RecordScreen';
 import EarningsScreen from '../screens/EarningsScreen';
@@ -46,7 +46,7 @@ export default function MainTabs() {
     >
       <Tab.Screen
         name="Home"
-        component={HomeFeedScreen}
+        component={HomeStack}
         options={{
           tabBarIcon: ({ color, size }) => <Ionicons name="home" color={color} size={size} />,
         }}
