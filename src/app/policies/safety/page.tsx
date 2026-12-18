@@ -41,7 +41,7 @@ export default function SafetyPage() {
           <li style={S.li}>Never put yourself in danger to get a shot</li>
           <li style={S.li}>If you feel unsafe, stop recording and leave immediately</li>
           <li style={S.li}>Don't reveal your identity on camera if doing so could put you at risk</li>
-          <li style={S.li}>If you're somewhere journalism is restricted, consider VozIt's{' '}<a href="/submit-telegram" style={{ color: '#0a8fe8' }}>Telegram bot</a> as a lower-profile way to submit</li>
+          <li style={S.li}>If you're somewhere journalism is restricted, consider VozIt's{' '}<a href="/submit-telegram" style={{ color: '#0a8fe8' }}>Telegram bot</a> or{' '}<a href="/submit-whatsapp" style={{ color: '#0a8fe8' }}>WhatsApp</a> as a lower-profile way to submit</li>
           <li style={S.li}>If you're facing threats connected to your reporting, press-freedom organizations like the{' '}
             <a href="https://cpj.org" target="_blank" rel="noopener noreferrer" style={{ color: '#0a8fe8' }}>Committee to Protect Journalists (CPJ)</a>{' '}
             or{' '}

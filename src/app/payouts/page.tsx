@@ -5,7 +5,7 @@ import { createBrowserClient } from '@/lib/supabase'
 import { useUITranslation } from '@/hooks/useUITranslation'
 
 // Static UI copy translated (via Claude, cached per language) for reporters
-// whose account language — set once, in the Telegram bot — isn't English.
+// whose account language — set once, in the Telegram or WhatsApp bot — isn't English.
 // Country names and provider brand names are left as-is: they're proper
 // nouns, and COUNTRIES' `code` values (not the labels) drive the actual
 // logic below, so translating the labels is cosmetic only and out of scope
