@@ -667,7 +667,8 @@ export async function createAccountFromBot(params: {
   email: string
   username: string
   displayName: string
-  telegramId: string
+  telegramId?: string
+  whatsappId?: string
   language?: string
 }): Promise<{ userId: string } | { error: string }> {
   const admin = createAdminClient()
@@ -691,8 +692,8 @@ export async function createAccountFromBot(params: {
       username: usernameClean,
       display_name: sanitizeInput(params.displayName, 50),
       tier: 'starter', credibility_score: 80, total_earned: 0, is_admin: false, is_banned: false,
-      telegram_id: params.telegramId,
-      telegram_language: params.language || null,
+      ...(params.telegramId ? { telegram_id: params.telegramId, telegram_language: params.language || null } : {}),
+      ...(params.whatsappId ? { whatsapp_id: params.whatsappId, whatsapp_language: params.language || null } : {}),
       email_verified: true,
       // The welcome message's submission guidelines (genuine footage, 61-90s,
       // 5W format) are the bot's equivalent moment to the website's signup
