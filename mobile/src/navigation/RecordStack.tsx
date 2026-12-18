@@ -6,7 +6,7 @@ import type { TelemetryPackage } from '../services/TelemetryService';
 
 export type RecordStackParamList = {
   Record: undefined;
-  Upload: { videoUri: string; telemetryUri: string; telemetryPackage: TelemetryPackage };
+  Upload: { videoUri: string; telemetryUri: string; telemetryPackage: TelemetryPackage; durationSeconds: number };
 };
 
 const Stack = createNativeStackNavigator<RecordStackParamList>();

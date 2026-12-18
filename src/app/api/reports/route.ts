@@ -105,7 +105,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { title, who, what, where_text, when_happened, why, location_name, location_lat, location_lng, mux_upload_id, content_hash, update_to_report_id, category, assignment_id, bearing_degrees, altitude_meters, tilt_degrees, roll_degrees, transcript, timezone } = body
+    const { title, who, what, where_text, when_happened, why, location_name, location_lat, location_lng, mux_upload_id, content_hash, update_to_report_id, category, assignment_id, bearing_degrees, altitude_meters, tilt_degrees, roll_degrees, transcript, timezone, original_language, witnessed_firsthand, submission_channel, metadata_quality } = body
+
+    // Both default to the column's own existing default when the caller
+    // doesn't send them (every web request) — only the mobile app sends
+    // these explicitly today, as 'app' / 'full'.
+    const SUBMISSION_CHANNELS = ['website', 'app', 'telegram', 'whatsapp']
+    const submissionChannelClean = SUBMISSION_CHANNELS.includes(submission_channel) ? submission_channel : 'website'
+    const METADATA_QUALITIES = ['full', 'partial', 'minimal']
+    const metadataQualityClean = METADATA_QUALITIES.includes(metadata_quality) ? metadata_quality : 'full'
 
     // Validate against Intl itself rather than a regex — an invalid IANA
     // name here wouldn't fail loudly, it'd just make the watermark worker's
@@ -244,6 +252,10 @@ export async function POST(req: NextRequest) {
       series_id: seriesId,
       series_part: seriesPart,
       status,
+      original_language: typeof original_language === 'string' ? original_language.slice(0, 20) : null,
+      witnessed_firsthand: !!witnessed_firsthand,
+      submission_channel: submissionChannelClean,
+      metadata_quality: metadataQualityClean,
       show_crisis_resources: textModeration.showCrisisResources,
       upvotes: 0,
       downvotes: 0,

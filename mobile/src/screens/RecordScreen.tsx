@@ -105,6 +105,68 @@ export default function RecordScreen({ navigation }: Props) {
     })();
   }, []);
 
+  // If the app was killed mid-upload last time (backgrounding during a Mux
+  // upload can outlive the JS runtime on Android, and even iOS's background
+  // session doesn't survive a full relaunch), the video/telemetry files this
+  // screen already saves to disk are still sitting in pending-reports/ with
+  // nothing pointing back at them. This is the one place that can notice,
+  // since Upload is only ever reached via a navigation param that's gone
+  // once the app restarts.
+  useEffect(() => {
+    (async () => {
+      try {
+        const reportsDir = new Directory(Paths.document, 'pending-reports');
+        if (!reportsDir.exists) return;
+        const videoFile = reportsDir.list().find((e): e is File => e instanceof File && e.name.endsWith('.mp4'));
+        if (!videoFile) return;
+
+        const id = videoFile.name.replace(/\.mp4$/, '');
+        const telemetryFile = new File(reportsDir, `${id}-telemetry.json`);
+        if (!telemetryFile.exists) return;
+        const telemetryPackage: TelemetryPackage = JSON.parse(telemetryFile.textSync());
+
+        const draftFile = new File(reportsDir, `${id}-draft.json`);
+        let durationSeconds = telemetryPackage.readings.length || MIN_DURATION_SECONDS;
+        if (draftFile.exists) {
+          try {
+            const draft = JSON.parse(draftFile.textSync());
+            if (typeof draft.durationSeconds === 'number') durationSeconds = draft.durationSeconds;
+          } catch {}
+        }
+
+        Alert.alert(
+          'Unfinished report',
+          'You have a report that was never submitted. Resume it, or discard it and start over?',
+          [
+            {
+              text: 'Discard',
+              style: 'destructive',
+              onPress: () => {
+                try {
+                  videoFile.delete();
+                  telemetryFile.delete();
+                  if (draftFile.exists) draftFile.delete();
+                } catch {}
+              },
+            },
+            {
+              text: 'Resume',
+              onPress: () =>
+                navigation.navigate('Upload', {
+                  videoUri: videoFile.uri,
+                  telemetryUri: telemetryFile.uri,
+                  telemetryPackage,
+                  durationSeconds,
+                }),
+            },
+          ]
+        );
+      } catch {
+        // Best-effort recovery only -- never block the camera screen over it.
+      }
+    })();
+  }, [navigation]);
+
   const stopElapsedTimer = useCallback(() => {
     if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
     elapsedTimerRef.current = null;
@@ -137,7 +199,7 @@ export default function RecordScreen({ navigation }: Props) {
 
       try {
         const saved = await saveReportFiles(videoUri, telemetry);
-        navigation.navigate('Upload', { ...saved, telemetryPackage: telemetry });
+        navigation.navigate('Upload', { ...saved, telemetryPackage: telemetry, durationSeconds });
       } catch {
         Alert.alert('Save failed', 'Could not save your recording. Please try again.');
       }
@@ -213,7 +275,7 @@ export default function RecordScreen({ navigation }: Props) {
     };
     try {
       const saved = await saveReportFiles(asset.uri, emptyTelemetry);
-      navigation.navigate('Upload', { ...saved, telemetryPackage: emptyTelemetry });
+      navigation.navigate('Upload', { ...saved, telemetryPackage: emptyTelemetry, durationSeconds });
     } catch {
       Alert.alert('Save failed', 'Could not use that video. Please try again.');
     }
