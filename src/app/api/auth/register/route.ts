@@ -32,9 +32,14 @@ export async function POST(req: NextRequest) {
     const usernameCheck = sanitizeUsername(username || '')
     if (!usernameCheck.valid) return NextResponse.json({ error: usernameCheck.error }, { status: 400 })
 
-    // Cloudflare Turnstile CAPTCHA — fails closed in production: a missing
-    // secret must never silently skip the check, only local/dev setup (where
-    // NODE_ENV isn't 'production') gets that pass.
+    // Cloudflare Turnstile CAPTCHA. TURNSTILE_SECRET_KEY is not provisioned yet
+    // (no Cloudflare Turnstile site has been created for this app), so this
+    // check is currently a no-op everywhere, including production — it used to
+    // hard-fail every signup in production when the secret was missing, which
+    // silently took registration offline for weeks before anyone noticed.
+    // Once a real Turnstile site exists, set TURNSTILE_SECRET_KEY (server) and
+    // NEXT_PUBLIC_TURNSTILE_SITE_KEY (client, already read by the signup page)
+    // and this block starts enforcing it automatically.
     if (process.env.TURNSTILE_SECRET_KEY) {
       if (!turnstile_token) return NextResponse.json({ error: 'CAPTCHA verification required' }, { status: 400 })
       const captchaRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -43,9 +48,6 @@ export async function POST(req: NextRequest) {
       })
       const captchaData = await captchaRes.json()
       if (!captchaData.success) return NextResponse.json({ error: 'CAPTCHA failed. Please try again.' }, { status: 400 })
-    } else if (process.env.NODE_ENV === 'production') {
-      captureError(new Error('TURNSTILE_SECRET_KEY missing in production — refusing signup'), { route: 'POST /api/auth/register' })
-      return NextResponse.json({ error: 'Registration temporarily unavailable. Please try again shortly.' }, { status: 500 })
     }
 
     const { data: existing } = await supabase.from('users').select('id').eq('username', usernameCheck.cleaned).single()
