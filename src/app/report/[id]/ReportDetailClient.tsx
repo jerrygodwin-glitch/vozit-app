@@ -360,7 +360,7 @@ return(<div style={{background:'#fff',minHeight:'100vh'}}><div style={{backgroun
 
   {/* Layer 3 — end card bumper, last 1.5s */}
   {showLiveOverlay&&showEndCard&&<div style={{position:'absolute',inset:0,background:'#FE3D07',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',animation:'vzEndCardIn 0.4s ease',pointerEvents:'none'}}>
-    <img src="/brand/vozit-icon-512.png" alt="VozIt!" style={{width:72,height:72,borderRadius:16,boxShadow:'0 8px 20px rgba(0,0,0,0.25)',animation:'vzEndCardScale 0.5s ease'}}/>
+    <img src="/brand/vozit-icon-512.png" alt="VozIt!" style={{width:112,height:112,borderRadius:24,boxShadow:'0 8px 20px rgba(0,0,0,0.25)',animation:'vzEndCardScale 0.5s ease'}}/>
     <div style={{fontSize:15,fontStyle:'italic',color:'rgba(255,255,255,0.92)',marginTop:6,animation:'vzEndCardFade 0.6s ease 0.2s both'}}>I was there...</div>
     <div style={{fontSize:11,color:'rgba(255,255,255,0.4)',marginTop:10,animation:'vzEndCardFade 0.6s ease 0.35s both'}}>vozit.net</div>
   </div>}
