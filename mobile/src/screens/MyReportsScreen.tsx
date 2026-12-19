@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProfileStackParamList } from '../navigation/ProfileStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
+import { listPendingDrafts, type PendingDraft } from '../lib/drafts';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'MyReports'>;
 
@@ -39,9 +40,11 @@ export default function MyReportsScreen({ navigation }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [reports, setReports] = useState<Report[]>([]);
   const [licensedIds, setLicensedIds] = useState<Set<string>>(new Set());
+  const [drafts, setDrafts] = useState<PendingDraft[]>([]);
   const [tab, setTab] = useState<FilterTab>('all');
 
   const load = useCallback(async () => {
+    setDrafts(listPendingDrafts());
     try {
       const {
         data: { session },
@@ -78,6 +81,27 @@ export default function MyReportsScreen({ navigation }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', load);
+    return unsubscribe;
+  }, [navigation, load]);
+
+  function openDraft(d: PendingDraft) {
+    (navigation.getParent() as any)?.navigate('Record', {
+      screen: 'Upload',
+      params: {
+        videoUri: d.videoUri,
+        telemetryUri: d.telemetryUri,
+        telemetryPackage: d.telemetryPackage,
+        durationSeconds: d.durationSeconds,
+        assignmentId: d.assignmentId,
+        assignmentTitle: d.assignmentTitle,
+        assignmentFeePerReport: d.assignmentFeePerReport,
+        assignmentFunded: d.assignmentFunded,
+      },
+    });
+  }
 
   function onRefresh() {
     setRefreshing(true);
@@ -128,7 +152,28 @@ export default function MyReportsScreen({ navigation }: Props) {
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.orange} />}
         >
-          {filtered.length === 0 ? (
+          {tab === 'all' &&
+            drafts.map((d) => (
+              <Pressable key={d.reportId} style={styles.card} onPress={() => openDraft(d)}>
+                <View style={[styles.thumb, styles.thumbPlaceholder]}>
+                  <Ionicons name="cloud-offline-outline" size={20} color={theme.colors.gray} />
+                </View>
+                <View style={styles.cardBody}>
+                  <Text style={styles.cardTitle} numberOfLines={2}>
+                    {d.headline || 'Unsent report'}
+                  </Text>
+                  <Text style={styles.cardDate}>Saved on this device -- not yet uploaded</Text>
+                  <View style={styles.badgeRow}>
+                    <View style={[styles.badge, { backgroundColor: '#FFF3E0' }]}>
+                      <Text style={[styles.badgeText, { color: theme.colors.orange }]}>Draft</Text>
+                    </View>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.gray} />
+              </Pressable>
+            ))}
+
+          {filtered.length === 0 && (tab !== 'all' || drafts.length === 0) ? (
             <View style={styles.emptyWrap}>
               <Ionicons name="document-text-outline" size={36} color={theme.colors.gray} />
               <Text style={styles.emptyText}>{tab === 'all' ? "You haven't filed any reports yet." : `No ${tab} reports.`}</Text>

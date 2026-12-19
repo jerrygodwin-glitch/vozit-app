@@ -80,7 +80,7 @@ export default function DataPrivacyScreen({ navigation }: Props) {
     if (!userId) return;
     try {
       const path = `${userId}/${row.report_id}.json`;
-      const { data, error } = await supabase.storage.from('telemetry-data').createSignedUrl(path, 60);
+      const { data, error } = await supabase.storage.from('telemetry-raw').createSignedUrl(path, 60);
       if (error || !data?.signedUrl) throw new Error('not found');
       await Linking.openURL(data.signedUrl);
     } catch {

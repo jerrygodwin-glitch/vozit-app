@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AssignmentsStackParamList } from '../navigation/AssignmentsStack';
+import type { Assignment } from '../types/assignment';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
 import { authedFetch } from '../lib/api';
@@ -11,7 +12,11 @@ import { URGENCY } from './AssignmentsScreen';
 type Props = NativeStackScreenProps<AssignmentsStackParamList, 'AssignmentDetail'>;
 
 export default function AssignmentDetailScreen({ navigation, route }: Props) {
-  const { assignment: a } = route.params;
+  // A deep link or notification tap only carries an assignmentId -- the list
+  // screen's own navigation passes the full object instead so this doesn't
+  // need to re-fetch in the normal case.
+  const [a, setA] = useState<Assignment | null>('assignment' in route.params ? route.params.assignment : null);
+  const [loadError, setLoadError] = useState(false);
   const [joining, setJoining] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
@@ -20,17 +25,53 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
     supabase.auth.getSession().then(({ data: { session } }) => setUserId(session?.user?.id ?? null));
   }, []);
 
-  const u = URGENCY[a.urgency] ?? URGENCY.medium;
-  const funded = Number(a.assignment_fee_pool_usd) > 0;
-  const alreadyJoined = !!a.contributors?.some((c) => c.user_id === userId);
+  useEffect(() => {
+    if (a || !('assignmentId' in route.params)) return;
+    const targetId = route.params.assignmentId;
+    authedFetch('/api/assignments')
+      .then((r) => r.json())
+      .then((json) => {
+        const found = (json.assignments || []).find((x: Assignment) => x.id === targetId);
+        if (found) setA(found);
+        else setLoadError(true);
+      })
+      .catch(() => setLoadError(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!a) {
+    return (
+      <View style={styles.centerWrap}>
+        {loadError ? (
+          <>
+            <Ionicons name="alert-circle-outline" size={32} color={theme.colors.gray} />
+            <Text style={styles.loadErrorText}>Couldn't find that assignment. It may have ended.</Text>
+            <Pressable onPress={() => navigation.goBack()}>
+              <Text style={styles.editLinkFallback}>Go back</Text>
+            </Pressable>
+          </>
+        ) : (
+          <ActivityIndicator color={theme.colors.orange} />
+        )}
+      </View>
+    );
+  }
+
+  // Narrowed to non-null once; closures below (goRecord/confirmJoin) can't
+  // rely on the `if (!a) return` guard above since TS treats `a` as
+  // possibly reassigned by the time they actually run.
+  const assignment: Assignment = a;
+  const u = URGENCY[assignment.urgency] ?? URGENCY.medium;
+  const funded = Number(assignment.assignment_fee_pool_usd) > 0;
+  const alreadyJoined = !!assignment.contributors?.some((c) => c.user_id === userId);
 
   function goRecord() {
     (navigation.getParent() as any)?.navigate('Record', {
       screen: 'Record',
       params: {
-        assignmentId: a.id,
-        assignmentTitle: a.title,
-        assignmentFeePerReport: Number(a.assignment_fee_per_report_usd),
+        assignmentId: assignment.id,
+        assignmentTitle: assignment.title,
+        assignmentFeePerReport: Number(assignment.assignment_fee_per_report_usd),
         assignmentFunded: funded,
       },
     });
@@ -39,7 +80,7 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
   async function confirmJoin() {
     setJoining(true);
     try {
-      const res = await authedFetch('/api/assignments/join', { method: 'POST', body: JSON.stringify({ assignment_id: a.id }) });
+      const res = await authedFetch('/api/assignments/join', { method: 'POST', body: JSON.stringify({ assignment_id: assignment.id }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not join this assignment.');
       setConfirmOpen(false);
@@ -69,30 +110,31 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
           )}
         </View>
 
-        <Text style={styles.title}>{a.title}</Text>
+        <Text style={styles.title}>{assignment.title}</Text>
 
-        {a.regions?.length > 0 && (
+        {assignment.regions?.length > 0 && (
           <View style={styles.regionRow}>
             <Ionicons name="location-outline" size={14} color={theme.colors.gray} />
-            <Text style={styles.regionText}>{a.regions.join(', ')}</Text>
+            <Text style={styles.regionText}>{assignment.regions.join(', ')}</Text>
           </View>
         )}
 
         <Text style={styles.sectionLabel}>What this assignment needs</Text>
-        <Text style={styles.description}>{a.description}</Text>
+        <Text style={styles.description}>{assignment.description}</Text>
 
-        {!!a.safety_notes && (
+        {!!assignment.safety_notes && (
           <>
             <Text style={styles.sectionLabel}>Safety notes</Text>
-            <Text style={styles.description}>{a.safety_notes}</Text>
+            <Text style={styles.description}>{assignment.safety_notes}</Text>
           </>
         )}
 
         <Text style={styles.sectionLabel}>Fee terms</Text>
         {funded ? (
           <Text style={styles.description}>
-            ${Number(a.assignment_fee_per_report_usd).toFixed(0)} is paid from this assignment's ${Number(a.assignment_fee_pool_usd).toFixed(0)} fee
-            pool for each submitted report that gets reviewed and accepted by whoever posted it. Payment isn't guaranteed up front.
+            ${Number(assignment.assignment_fee_per_report_usd).toFixed(0)} is paid from this assignment's $
+            {Number(assignment.assignment_fee_pool_usd).toFixed(0)} fee pool for each submitted report that gets reviewed and accepted by whoever
+            posted it. Payment isn't guaranteed up front.
           </Text>
         ) : (
           <Text style={styles.description}>
@@ -103,11 +145,11 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
 
         <Text style={styles.sectionLabel}>Activity</Text>
         <Text style={styles.description}>
-          {a.contributor_count || 0} reporter{(a.contributor_count || 0) === 1 ? '' : 's'} on this assignment · {a.report_count || 0} report
-          {(a.report_count || 0) === 1 ? '' : 's'} filed so far
+          {assignment.contributor_count || 0} reporter{(assignment.contributor_count || 0) === 1 ? '' : 's'} on this assignment ·{' '}
+          {assignment.report_count || 0} report{(assignment.report_count || 0) === 1 ? '' : 's'} filed so far
         </Text>
 
-        {a.allows_anonymous && <Text style={styles.anonymousNote}>Anonymous submissions are allowed on this assignment.</Text>}
+        {assignment.allows_anonymous && <Text style={styles.anonymousNote}>Anonymous submissions are allowed on this assignment.</Text>}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -126,11 +168,11 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
         <View style={styles.sheetBackdrop}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Join Assignment</Text>
-            <Text style={styles.sheetAssignmentTitle}>{a.title}</Text>
+            <Text style={styles.sheetAssignmentTitle}>{assignment.title}</Text>
             {funded ? (
               <Text style={styles.sheetFeeText}>
-                ${Number(a.assignment_fee_per_report_usd).toFixed(0)} per accepted report, paid from a ${Number(a.assignment_fee_pool_usd).toFixed(0)}{' '}
-                fee pool
+                ${Number(assignment.assignment_fee_per_report_usd).toFixed(0)} per accepted report, paid from a $
+                {Number(assignment.assignment_fee_pool_usd).toFixed(0)} fee pool
               </Text>
             ) : (
               <Text style={styles.sheetFeeText}>Unfunded coverage request — no fee attached, your submission still earns your normal revenue share</Text>
@@ -154,6 +196,9 @@ export default function AssignmentDetailScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   flex: { backgroundColor: theme.colors.bone, flex: 1 },
+  centerWrap: { alignItems: 'center', backgroundColor: theme.colors.bone, flex: 1, gap: 10, justifyContent: 'center', paddingHorizontal: 32 },
+  loadErrorText: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 13, textAlign: 'center' },
+  editLinkFallback: { color: theme.colors.blue, fontFamily: theme.fonts.bodySemiBold, fontSize: 13, marginTop: 4 },
   scrollContent: { padding: 16, paddingBottom: 110, paddingTop: 54 },
   backButton: { marginBottom: 12, width: 32 },
 

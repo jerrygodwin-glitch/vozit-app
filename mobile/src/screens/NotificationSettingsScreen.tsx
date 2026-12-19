@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProfileStackParamList } from '../navigation/ProfileStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
-import { authedFetch } from '../lib/api';
+import { registerForPushNotifications } from '../services/NotificationService';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'NotificationSettings'>;
 
@@ -57,30 +57,17 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   async function registerDeviceToken() {
     try {
       setRegistering(true);
-      let { status } = await Notifications.getPermissionsAsync();
-      if (status !== 'granted') {
-        const req = await Notifications.requestPermissionsAsync();
-        status = req.status;
-      }
+      const ok = await registerForPushNotifications();
+      const { status } = await Notifications.getPermissionsAsync();
       setPermission(status);
-      if (status !== 'granted') {
+      if (!ok && status !== 'granted') {
         Alert.alert('Permission needed', 'Enable notifications for VozIt! in your device Settings to receive alerts.', [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Open Settings', onPress: () => Linking.openSettings() },
         ]);
-        return;
+      } else if (!ok) {
+        Alert.alert('Could not enable', 'Something went wrong enabling push notifications. Please try again.');
       }
-
-      const { data } = await Notifications.getDevicePushTokenAsync();
-      const token = typeof data === 'string' ? data : (data as any)?.data ?? String(data);
-      const platform = Platform.OS === 'ios' ? 'ios' : 'android';
-      const res = await authedFetch('/api/notifications/register-token', {
-        method: 'POST',
-        body: JSON.stringify({ platform, token }),
-      });
-      if (!res.ok) throw new Error('register failed');
-    } catch {
-      Alert.alert('Could not enable', 'Something went wrong enabling push notifications. Please try again.');
     } finally {
       setRegistering(false);
     }

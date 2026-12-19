@@ -24,6 +24,7 @@ import type { RecordStackParamList } from '../navigation/RecordStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
 import { authedFetch } from '../lib/api';
+import { packageAndUpload } from '../services/TelemetryPipeline';
 
 type Props = NativeStackScreenProps<RecordStackParamList, 'Upload'>;
 
@@ -351,15 +352,12 @@ export default function UploadScreen({ route, navigation }: Props) {
 
       if (telemetryConsent && isLive) {
         try {
-          const path = `${user.id}/${report.id}.json`;
-          await supabase.storage.from('telemetry-data').upload(path, JSON.stringify(telemetryPackage), {
-            contentType: 'application/json',
-            upsert: true,
-          });
+          const consentTimestamp = new Date().toISOString();
+          await packageAndUpload(telemetryPackage, report.id, user.id, consentTimestamp);
           await supabase.from('telemetry_consent').insert({
             report_id: report.id,
             user_id: user.id,
-            consent_timestamp: new Date().toISOString(),
+            consent_timestamp: consentTimestamp,
           });
         } catch {
           // The report itself already published successfully -- a failed
