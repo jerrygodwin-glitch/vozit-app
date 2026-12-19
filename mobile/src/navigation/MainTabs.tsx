@@ -5,19 +5,24 @@ import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme';
-import HomeStack from './HomeStack';
+import HomeStack, { type HomeStackParamList } from './HomeStack';
 import AssignmentsStack from './AssignmentsStack';
 import RecordStack, { type RecordStackParamList } from './RecordStack';
-import EarningsStack from './EarningsStack';
-import ProfileScreen from '../screens/ProfileScreen';
+import EarningsStack, { type EarningsStackParamList } from './EarningsStack';
+import ProfileStack from './ProfileStack';
 
 export type MainTabParamList = {
-  Home: undefined;
+  // Accepts nested params so MyReportsScreen can deep-link into HomeStack's
+  // existing ReportDetail screen rather than duplicating it.
+  Home: NavigatorScreenParams<HomeStackParamList> | undefined;
   Assignments: undefined;
   // Accepts nested params so "Record Now" on an assignment can deep-link
   // into RecordStack's own Record screen with assignment context attached.
   Record: NavigatorScreenParams<RecordStackParamList> | undefined;
-  Earnings: undefined;
+  // Accepts nested params so Profile's "Payout Settings" menu item can
+  // deep-link into EarningsStack's existing PayoutSettings screen rather
+  // than duplicating it.
+  Earnings: NavigatorScreenParams<EarningsStackParamList> | undefined;
   Profile: undefined;
 };
 
@@ -79,7 +84,7 @@ export default function MainTabs() {
       />
       <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
+        component={ProfileStack}
         options={{
           tabBarIcon: ({ color, size }) => <Ionicons name="person" color={color} size={size} />,
         }}

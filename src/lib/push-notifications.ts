@@ -176,8 +176,18 @@ export async function sendPushNotification(
   admin: any,
   userId: string,
   notification: { title: string; body: string; data?: Record<string, any> },
+  // Only the categories a user can actually toggle in Notification Settings
+  // -- moderation_strike and anything else uncategorized always sends, by
+  // design. No row in notification_preferences yet (pre-dates this table,
+  // or never saved one) defaults to enabled, matching the column defaults.
+  category?: 'payout_completed' | 'assignment_joined',
 ): Promise<void> {
   try {
+    if (category) {
+      const { data: prefs } = await admin.from('notification_preferences').select(category).eq('user_id', userId).single()
+      if (prefs && prefs[category] === false) return
+    }
+
     const { data: tokens } = await admin.from('device_tokens').select('id, platform, token').eq('user_id', userId)
     if (!tokens || tokens.length === 0) return
 

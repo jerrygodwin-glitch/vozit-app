@@ -26,6 +26,7 @@
     "expo-notifications": "~58.1.12",
     "expo-secure-store": "~58.0.4",
     "expo-sensors": "~58.0.5",
+    "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
     "expo-video-thumbnails": "~58.0.3",

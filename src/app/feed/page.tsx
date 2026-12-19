@@ -47,7 +47,7 @@ export default async function Feed() {
   }
   const collapsed = [
     ...singles,
-    ...[...latestByStory.values()].map(r => ({ ...r, update_count: updateCounts.get(r.series_id) })),
+    ...Array.from(latestByStory.values()).map(r => ({ ...r, update_count: updateCounts.get(r.series_id) })),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
   return (

@@ -7,17 +7,9 @@ import type { EarningsStackParamList } from '../navigation/EarningsStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
 import { authedFetch } from '../lib/api';
+import { TIERS } from '../lib/tiers';
 
 type Props = NativeStackScreenProps<EarningsStackParamList, 'EarningsHome'>;
-
-// Mirrors src/lib/revenue.ts's TIERS table -- both report count AND a
-// minimum credibility score gate each promotion, not report count alone.
-const TIERS = [
-  { tier: 'starter', label: 'Starter', minReports: 0, minCredibility: 0, revenueShare: 0.4 },
-  { tier: 'silver', label: 'Silver', minReports: 26, minCredibility: 80, revenueShare: 0.45 },
-  { tier: 'gold', label: 'Gold', minReports: 101, minCredibility: 90, revenueShare: 0.5 },
-  { tier: 'platinum', label: 'Platinum', minReports: 500, minCredibility: 95, revenueShare: 0.55 },
-] as const;
 
 const SOURCE_LABELS: Record<string, string> = {
   licensing: 'Newsroom license',

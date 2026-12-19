@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         title: 'New contributor on your assignment',
         body: `Someone joined "${assignment.title}".`,
         data: { type: 'assignment_joined', assignmentId: assignment_id },
-      })
+      }, 'assignment_joined')
     }
 
     return NextResponse.json({ ok: true, alreadyJoined: error?.code === '23505' })

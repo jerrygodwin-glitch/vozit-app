@@ -290,7 +290,7 @@ export async function POST(req: NextRequest) {
           title: 'Payout sent',
           body: `$${amount.toFixed(2)} is on its way to your ${p} account.`,
           data: { type: 'payout_completed', payoutId: payout.id },
-        })
+        }, 'payout_completed')
 
         // Mark earnings as paid out (oldest first, up to amount). Applies
         // the withdrawal across each earning's *remaining* credit
