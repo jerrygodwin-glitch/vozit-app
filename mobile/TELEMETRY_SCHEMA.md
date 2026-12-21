@@ -146,3 +146,38 @@ telemetry exists for a report — not the empty `readings` array, which on its
 own is ambiguous (see `capture_source` above). How gallery imports should be
 treated differently in moderation, credibility scoring, and revenue sharing
 is documented under `capture_source` above; none of it is implemented yet.
+
+## Pipeline-derived shapes (what actually gets sold)
+
+The raw `TelemetryPackage` above never leaves the device/the private
+`telemetry-raw` bucket as-is. `src/services/TelemetryPipeline.ts` derives two
+further shapes from it:
+
+- **`FullTelemetryPackage`** — the raw per-second `readings` array plus an
+  `environmental` rollup computed over it (see below). Stored in the private
+  `telemetry-raw` bucket. Never sold, never leaves VozIt's own backend.
+- **`AnonymizedTelemetryPackage`** — the shape telemetry buyers (via the
+  Ground Truth Dividend data-product pipeline) actually see. It drops the
+  per-second `readings` array entirely and keeps only the `environmental`
+  rollup below, with GPS fields rounded to 3 decimal places (~110m). A full
+  per-second accelerometer/gyroscope trace is itself a re-identifying
+  signature even with coarsened location, so "anonymized" means "the
+  aggregate rollup only," never "the same per-second data with rounder
+  numbers."
+
+### `environmental` rollup (shared shape, computed once per recording)
+
+| Field | Type | Notes |
+|---|---|---|
+| `initial_gps` | `{lat, lng}` (+`accuracy` in the full copy only) \| `null` | First GPS fix of the recording |
+| `gps_path` | `{lat, lng, timestamp}[]` | One point per second that had a GPS fix; rounded in the anonymized copy |
+| `altitude_range` | `{min, max}` \| `null` | From GPS altitude, meters |
+| `pressure_range` | `{min, max, avg}` \| `null` | Barometer, hPa. `null` on devices with no barometer or zero readings |
+| `motion_summary.avg_acceleration` / `.peak_acceleration` | number | g, from accelerometer magnitude |
+| `motion_summary.is_handheld_or_mounted` | `"handheld"` \| `"mounted"` \| `"unknown"` | Coarse heuristic off acceleration variance, not a safety check |
+| `motion_summary.avg_angular_velocity` / `.peak_angular_velocity` | number | rad/s, from gyroscope magnitude |
+| `activity` | `"stationary"` \| `"walking"` \| `"driving"` \| `"unknown"` | Coarse heuristic off average GPS speed, not a trained classifier |
+
+All of the above are aggregates over the whole recording — none of them
+reconstruct a per-second trace, which is what keeps the anonymized copy
+genuinely anonymized rather than just lower-resolution.

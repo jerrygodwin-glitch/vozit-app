@@ -21,7 +21,15 @@ export type FullTelemetryPackage = {
     initial_gps: { lat: number; lng: number; accuracy: number | null } | null;
     gps_path: GpsPoint[];
     altitude_range: { min: number; max: number } | null;
-    motion_summary: { avg_acceleration: number; peak_acceleration: number; is_handheld_or_mounted: 'handheld' | 'mounted' | 'unknown' };
+    pressure_range: { min: number; max: number; avg: number } | null;
+    motion_summary: {
+      avg_acceleration: number;
+      peak_acceleration: number;
+      is_handheld_or_mounted: 'handheld' | 'mounted' | 'unknown';
+      avg_angular_velocity: number;
+      peak_angular_velocity: number;
+    };
+    activity: 'stationary' | 'walking' | 'driving' | 'unknown';
   };
   consent: { telemetry_data_use: boolean; consent_timestamp: string };
 };
@@ -41,7 +49,9 @@ export type AnonymizedTelemetryPackage = {
     initial_gps: { lat: number; lng: number } | null; // rounded to ~110m
     gps_path: { lat: number; lng: number; timestamp: number }[]; // rounded
     altitude_range: { min: number; max: number } | null;
+    pressure_range: FullTelemetryPackage['environmental']['pressure_range'];
     motion_summary: FullTelemetryPackage['environmental']['motion_summary'];
+    activity: FullTelemetryPackage['environmental']['activity'];
   };
   consent: FullTelemetryPackage['consent'];
 };
@@ -50,6 +60,12 @@ function accelMagnitude(r: TelemetryReading): number | null {
   const a = r.accelerometer.value;
   if (!a) return null;
   return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+}
+
+function gyroMagnitude(r: TelemetryReading): number | null {
+  const g = r.gyroscope.value;
+  if (!g) return null;
+  return Math.sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
 }
 
 function round3(n: number): number {
@@ -61,6 +77,9 @@ function computeEnvironmental(readings: TelemetryReading[]): FullTelemetryPackag
   let altMin: number | null = null;
   let altMax: number | null = null;
   const magnitudes: number[] = [];
+  const gyroMagnitudes: number[] = [];
+  const pressures: number[] = [];
+  const speeds: number[] = [];
 
   for (const r of readings) {
     const pos = r.gps.position.value;
@@ -72,6 +91,10 @@ function computeEnvironmental(readings: TelemetryReading[]): FullTelemetryPackag
     }
     const mag = accelMagnitude(r);
     if (mag != null) magnitudes.push(mag);
+    const gyroMag = gyroMagnitude(r);
+    if (gyroMag != null) gyroMagnitudes.push(gyroMag);
+    if (r.barometer.value != null) pressures.push(r.barometer.value);
+    if (r.gps.speed.value != null && r.gps.speed.value >= 0) speeds.push(r.gps.speed.value);
   }
 
   const first = readings.find((r) => r.gps.position.value != null);
@@ -89,11 +112,31 @@ function computeEnvironmental(readings: TelemetryReading[]): FullTelemetryPackag
     : 0;
   const isHandheldOrMounted: 'handheld' | 'mounted' | 'unknown' = magnitudes.length < 5 ? 'unknown' : variance > 0.02 ? 'handheld' : 'mounted';
 
+  const avgGyro = gyroMagnitudes.length ? gyroMagnitudes.reduce((a, b) => a + b, 0) / gyroMagnitudes.length : 0;
+  const peakGyro = gyroMagnitudes.length ? Math.max(...gyroMagnitudes) : 0;
+
+  // Coarse speed-based read off the OS's own GPS speed field -- not a
+  // trained classifier, just enough signal to make "Motion Analytics"
+  // mean something. Thresholds are walking-pace vs. vehicle-pace in m/s.
+  const avgSpeed = speeds.length ? speeds.reduce((a, b) => a + b, 0) / speeds.length : null;
+  const activity: 'stationary' | 'walking' | 'driving' | 'unknown' =
+    avgSpeed == null || speeds.length < 5 ? 'unknown' : avgSpeed < 0.5 ? 'stationary' : avgSpeed < 2.5 ? 'walking' : 'driving';
+
   return {
     initial_gps: initialGps,
     gps_path: gpsPath,
     altitude_range: altMin != null && altMax != null ? { min: altMin, max: altMax } : null,
-    motion_summary: { avg_acceleration: avgAccel, peak_acceleration: peakAccel, is_handheld_or_mounted: isHandheldOrMounted },
+    pressure_range: pressures.length
+      ? { min: Math.min(...pressures), max: Math.max(...pressures), avg: pressures.reduce((a, b) => a + b, 0) / pressures.length }
+      : null,
+    motion_summary: {
+      avg_acceleration: avgAccel,
+      peak_acceleration: peakAccel,
+      is_handheld_or_mounted: isHandheldOrMounted,
+      avg_angular_velocity: avgGyro,
+      peak_angular_velocity: peakGyro,
+    },
+    activity,
   };
 }
 
@@ -133,7 +176,9 @@ export async function anonymize(full: FullTelemetryPackage, userId: string): Pro
       initial_gps: full.environmental.initial_gps ? { lat: round3(full.environmental.initial_gps.lat), lng: round3(full.environmental.initial_gps.lng) } : null,
       gps_path: full.environmental.gps_path.map((p) => ({ lat: round3(p.lat), lng: round3(p.lng), timestamp: p.timestamp })),
       altitude_range: full.environmental.altitude_range,
+      pressure_range: full.environmental.pressure_range,
       motion_summary: full.environmental.motion_summary,
+      activity: full.environmental.activity,
     },
     consent: full.consent,
   };
