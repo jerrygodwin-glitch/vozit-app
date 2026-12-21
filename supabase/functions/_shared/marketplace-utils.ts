@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { buyerCategoryLabel } from "./buyer-categories.ts";
 
 // Shared across all 5 marketplace connectors + the orchestrator. Lives here
 // (not src/lib/ as the original prompt suggested) because every caller of
@@ -27,32 +28,33 @@ export type DataProductRow = {
   suggested_price: number | null;
   status: string;
   marketplace_listings: Record<string, string>;
+  marketplace_tags: string[] | null;
+  pricing_model: "one_time" | "subscription";
+  subscription_scope: "metro" | "national" | null;
   troveo_exclusive: boolean;
   created_at: string;
   updated_at: string;
 };
 
-export const BUYER_CATEGORIES = [
-  "AI Training Companies",
-  "OSINT / Open Source Intelligence Firms",
-  "Insurance Companies",
-  "Financial Risk / Due Diligence",
-  "Legal / Litigation Support",
-  "Government / NGOs",
-  "Weather / Climate Research",
-  "Academic Research",
-] as const;
-
-const PRODUCT_TYPE_BUYER_CATEGORIES: Record<string, string[]> = {
-  geo_telemetry_bundle: ["OSINT / Open Source Intelligence Firms", "Insurance Companies", "Legal / Litigation Support", "Government / NGOs"],
-  weather_ground_truth: ["Weather / Climate Research", "Insurance Companies", "Academic Research", "Government / NGOs"],
-  motion_analytics: ["AI Training Companies", "Academic Research"],
-  urban_activity: ["Government / NGOs", "Academic Research", "Financial Risk / Due Diligence"],
-  event_telemetry: ["OSINT / Open Source Intelligence Firms", "Legal / Litigation Support", "Financial Risk / Due Diligence"],
+// Target buyer-category ids per product type (canonical ids from
+// buyer-categories.ts -- NOT the old free-text label list this used to
+// hold). Covers all 10 product types; the first 5 are the original
+// Prompt-1 set, the last 5 are Prompt 5's additions.
+const PRODUCT_TYPE_BUYER_CATEGORY_IDS: Record<string, string[]> = {
+  geo_telemetry_bundle: ["osint", "insurance", "legal", "government_ngo"],
+  weather_ground_truth: ["weather_climate", "insurance", "academic", "government_ngo"],
+  motion_analytics: ["ai_training", "academic"],
+  urban_activity: ["government_ngo", "academic", "financial_risk"],
+  event_telemetry: ["osint", "legal", "financial_risk"],
+  physical_ai_sensor_bundle: ["robotics", "autonomous_vehicles", "physical_ai"],
+  pedestrian_mobility_dataset: ["smart_city", "logistics", "mapping_gis", "tourism"],
+  environmental_ground_truth: ["weather_climate", "insurance", "government_ngo", "academic"],
+  alternative_data_feed: ["hedge_funds", "financial_risk", "commercial_real_estate"],
+  verified_location_intelligence: ["advertising", "retail_cpg", "tourism"],
 };
 
 export function buyerCategoriesFor(productType: string): string[] {
-  return PRODUCT_TYPE_BUYER_CATEGORIES[productType] ?? [];
+  return (PRODUCT_TYPE_BUYER_CATEGORY_IDS[productType] ?? []).map(buyerCategoryLabel);
 }
 
 const PRODUCT_TYPE_MARKETPLACE_CATEGORY: Record<string, string> = {
@@ -61,6 +63,11 @@ const PRODUCT_TYPE_MARKETPLACE_CATEGORY: Record<string, string> = {
   motion_analytics: "IoT/Sensor",
   urban_activity: "Urban",
   event_telemetry: "Geospatial",
+  physical_ai_sensor_bundle: "IoT/Sensor",
+  pedestrian_mobility_dataset: "Urban",
+  environmental_ground_truth: "Weather",
+  alternative_data_feed: "Economic/Alternative Data",
+  verified_location_intelligence: "Geospatial",
 };
 
 export function formatProductForMarketplace(product: DataProductRow, marketplace: Marketplace) {
@@ -69,6 +76,8 @@ export function formatProductForMarketplace(product: DataProductRow, marketplace
     external_description: product.description,
     category: PRODUCT_TYPE_MARKETPLACE_CATEGORY[product.product_type] ?? "Geospatial",
     buyer_categories: buyerCategoriesFor(product.product_type),
+    tags: product.marketplace_tags ?? [],
+    pricing_model: product.pricing_model,
     region: product.region,
     time_range: { start: product.time_range_start, end: product.time_range_end },
     data_point_count: product.data_point_count,
@@ -91,6 +100,11 @@ const MARKETPLACE_PRICE_MULTIPLIER: Record<Marketplace, number> = {
 
 export function calculatePricing(product: DataProductRow, marketplace: Marketplace): number {
   const base = product.suggested_price ?? Math.max(25, product.data_point_count * 0.001);
+  // Alternative Data Feed is a flat negotiated monthly rate ($500/metro,
+  // $2,000/national) -- not a per-data-point one-time sale, so the
+  // per-marketplace multiplier (meant for one-time listing price
+  // variance) doesn't apply to it.
+  if (product.pricing_model === "subscription") return base;
   return Math.round(base * (MARKETPLACE_PRICE_MULTIPLIER[marketplace] ?? 1) * 100) / 100;
 }
 

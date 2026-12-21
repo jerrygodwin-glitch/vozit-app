@@ -18,12 +18,22 @@ import { repackageAfterRevocation } from "../_shared/repackage.ts";
 // own routing table never sent anything to Troveo at all, which would have
 // made that whole connector permanently unreachable. This is the concrete
 // fix: exactly one product type is the "AI training" category.
+//
+// Prompt 5 added 5 more product types with their own explicit routing:
+// physical_ai_sensor_bundle -> Troveo + AWS (not Troveo-exclusive, unlike
+// motion_analytics -- see the troveo_exclusive fix below), the rest follow
+// the prompt's routing table verbatim.
 const ROUTING: Record<string, Marketplace[]> = {
   geo_telemetry_bundle: ["aws_data_exchange", "snowflake", "datarade", "opendatabay"],
   weather_ground_truth: ["aws_data_exchange", "snowflake", "datarade", "opendatabay"],
   motion_analytics: ["troveo"],
   urban_activity: ["snowflake", "datarade", "opendatabay"],
   event_telemetry: ["aws_data_exchange", "snowflake", "datarade", "opendatabay"], // not in the original spec's table; filled in consistently with the other general-purpose types
+  physical_ai_sensor_bundle: ["troveo", "aws_data_exchange"],
+  pedestrian_mobility_dataset: ["snowflake", "datarade", "opendatabay"],
+  environmental_ground_truth: ["aws_data_exchange", "snowflake", "datarade", "opendatabay"],
+  alternative_data_feed: ["snowflake", "aws_data_exchange"],
+  verified_location_intelligence: ["datarade", "opendatabay"],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -63,7 +73,7 @@ Deno.serve(async (req: Request) => {
       const { data: product } = await supabase
         .from("data_products")
         .select(
-          "id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, troveo_exclusive, created_at, updated_at"
+          "id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, marketplace_tags, pricing_model, subscription_scope, troveo_exclusive, created_at, updated_at"
         )
         .eq("id", retry.data_product_id)
         .maybeSingle();
@@ -107,7 +117,7 @@ Deno.serve(async (req: Request) => {
     // clawed back; only future listings are affected.
     const { data: listedProducts } = await supabase
       .from("data_products")
-      .select("id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, troveo_exclusive, created_at, updated_at")
+      .select("id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, marketplace_tags, pricing_model, subscription_scope, troveo_exclusive, created_at, updated_at")
       .eq("status", "listed");
 
     for (const product of (listedProducts ?? []) as DataProductRow[]) {
@@ -150,7 +160,7 @@ Deno.serve(async (req: Request) => {
     // 2. List everything newly packaged and ready.
     const { data: readyProducts, error: readyErr } = await supabase
       .from("data_products")
-      .select("id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, troveo_exclusive, created_at, updated_at")
+      .select("id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, marketplace_tags, pricing_model, subscription_scope, troveo_exclusive, created_at, updated_at")
       .eq("status", "ready");
     if (readyErr) throw readyErr;
 
@@ -178,7 +188,12 @@ Deno.serve(async (req: Request) => {
         .from("data_products")
         .update({
           marketplace_listings: listings,
-          troveo_exclusive: targets.includes("troveo"),
+          // Fixed to mean what the column name says: ONLY Troveo, not
+          // merely "among its targets" -- physical_ai_sensor_bundle also
+          // targets Troveo but isn't exclusive to it (it's also on AWS),
+          // and the old `targets.includes("troveo")` check would have
+          // mislabeled it exclusive.
+          troveo_exclusive: targets.length === 1 && targets[0] === "troveo",
           status: "listed",
           updated_at: new Date().toISOString(),
         })

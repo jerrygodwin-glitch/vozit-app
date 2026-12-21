@@ -17,8 +17,29 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 // deployed with verify_jwt=false and checks its own shared secret instead --
 // see the CRON_SECRET edge function secret and the matching Vault secret
 // named "cron_secret" that the scheduled job reads from.
+//
+// Prompt 5 added 5 specialized product types (physical_ai_sensor_bundle,
+// pedestrian_mobility_dataset, environmental_ground_truth,
+// alternative_data_feed, verified_location_intelligence) on top of the
+// original 5. They share this same region/week grouping loop -- see the
+// per-type gates inside it -- except verified_location_intelligence
+// (grouped by a finer POI-grid key instead of the metro-level region) and
+// alternative_data_feed's *national* edition (not region-bucketed at all),
+// both handled in their own blocks below the main loop.
 
 const MIN_REPORTS_PER_PRODUCT = 10;
+
+// Per-type overrides -- a higher bar for products whose entire pitch is
+// "we aggregated enough independent people that no single one of them is
+// identifiable."
+const MIN_REPORTS_OVERRIDE: Partial<Record<string, number>> = {
+  pedestrian_mobility_dataset: 50,
+  verified_location_intelligence: 25,
+};
+function minReportsFor(productType: string): number {
+  return MIN_REPORTS_OVERRIDE[productType] ?? MIN_REPORTS_PER_PRODUCT;
+}
+const MIN_REPORTS_FOR_NATIONAL_FEED = 50;
 
 const PRODUCT_TYPES = [
   "geo_telemetry_bundle",
@@ -26,6 +47,11 @@ const PRODUCT_TYPES = [
   "motion_analytics",
   "urban_activity",
   "event_telemetry",
+  "physical_ai_sensor_bundle",
+  "pedestrian_mobility_dataset",
+  "environmental_ground_truth",
+  "alternative_data_feed",
+  "verified_location_intelligence",
 ] as const;
 type ProductType = (typeof PRODUCT_TYPES)[number];
 
@@ -35,7 +61,51 @@ const PRODUCT_LABELS: Record<ProductType, string> = {
   motion_analytics: "Motion Analytics",
   urban_activity: "Urban Activity Mapping",
   event_telemetry: "Event Telemetry",
+  physical_ai_sensor_bundle: "Physical AI Sensor Bundle",
+  pedestrian_mobility_dataset: "Pedestrian Mobility Dataset",
+  environmental_ground_truth: "Environmental Ground Truth",
+  alternative_data_feed: "Alternative Data Feed",
+  verified_location_intelligence: "Verified Location Intelligence",
 };
+
+// Marketplace keyword tags, stored on data_products.marketplace_tags and
+// surfaced verbatim in the listing packet (see formatProductForMarketplace
+// in ../_shared/marketplace-utils.ts).
+const PRODUCT_TAGS: Record<ProductType, string[]> = {
+  geo_telemetry_bundle: ["ground truth location data", "consent-verified", "GPS telemetry"],
+  weather_ground_truth: ["ground truth weather", "barometric data", "weather model calibration"],
+  motion_analytics: ["motion data", "sensor telemetry", "AI training"],
+  urban_activity: ["urban activity", "report density", "time-of-day patterns"],
+  event_telemetry: ["event telemetry", "real-world events", "OSINT"],
+  physical_ai_sensor_bundle: ["physical AI", "robotics training data", "embodied AI", "sensor fusion", "IMU data"],
+  pedestrian_mobility_dataset: ["urban mobility", "pedestrian flow", "smart city", "foot traffic", "movement patterns"],
+  environmental_ground_truth: ["ground truth weather", "barometric data", "environmental monitoring", "climate data"],
+  alternative_data_feed: ["alternative data", "foot traffic index", "economic activity", "mobility trends"],
+  verified_location_intelligence: ["verified location data", "foot traffic", "visit attribution", "consent-verified", "location intelligence"],
+};
+
+// Base $/reading rate per product type. Physical AI data is scarce and
+// high-value for embodied-AI/robotics training (3x); environmental and
+// verified-location products carry a verification premium (2x); everything
+// else keeps the original $0.001/reading rate. alternative_data_feed is
+// priced as a flat subscription (ALT_FEED_METRO_MONTHLY /
+// ALT_FEED_NATIONAL_MONTHLY below), not per-reading -- this entry is unused
+// but kept so every ProductType has one, for type safety.
+const BASE_RATE_PER_READING: Record<ProductType, number> = {
+  geo_telemetry_bundle: 0.001,
+  weather_ground_truth: 0.001,
+  motion_analytics: 0.001,
+  urban_activity: 0.001,
+  event_telemetry: 0.001,
+  physical_ai_sensor_bundle: 0.003,
+  pedestrian_mobility_dataset: 0.001,
+  environmental_ground_truth: 0.002,
+  alternative_data_feed: 0.001,
+  verified_location_intelligence: 0.002,
+};
+
+const ALT_FEED_METRO_MONTHLY = 500;
+const ALT_FEED_NATIONAL_MONTHLY = 2000;
 
 // Deterministic, offline region labeling -- no external geocoding API key
 // exists in this project yet, so known metro bounding boxes get a readable
@@ -70,6 +140,25 @@ function isMetroRegion(region: string): boolean {
   return METROS.some((m) => m.name === region);
 }
 
+// Finer-grained bucket for Verified Location Intelligence -- a POI-level
+// product needs a tighter area than the metro-wide `regionLabel` buckets
+// (which can span an entire city). No real points-of-interest dataset is
+// integrated anywhere in this project (that would need a 3rd-party POI/
+// places API), so this is a coordinate-grid proxy for "one small area,"
+// not a named venue. Labeled honestly as "Area near {lat},{lng}" rather
+// than a venue name -- see describeProduct().
+const POI_GRID_DECIMALS = 2; // ~1.1km cells
+function poiAreaId(lat: number, lng: number): string {
+  const latR = (Math.round(lat * 10 ** POI_GRID_DECIMALS) / 10 ** POI_GRID_DECIMALS).toFixed(POI_GRID_DECIMALS);
+  const lngR = (Math.round(lng * 10 ** POI_GRID_DECIMALS) / 10 ** POI_GRID_DECIMALS).toFixed(POI_GRID_DECIMALS);
+  return `poi_${latR}_${lngR}`;
+}
+function poiAreaLabel(poiId: string): string {
+  const m = /^poi_(-?[\d.]+)_(-?[\d.]+)$/.exec(poiId);
+  if (!m) return poiId;
+  return `Area near ${m[1]}, ${m[2]}`;
+}
+
 // Monday-start week bucket (UTC). Not true ISO-8601 week numbering -- just
 // a stable, simple way to batch reports into weekly product periods.
 function weekBucket(d: Date): { key: string; start: Date; end: Date } {
@@ -86,26 +175,69 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Coarse heuristics for the Physical AI Sensor Bundle's per-episode
+// "environment type" and "terrain indicator" -- there's no real indoor/
+// outdoor sensor classification or terrain-mapping pipeline in this
+// project, so these are documented best-effort proxies off fields that
+// already exist (the `activity` heuristic and the barometer-derived
+// altitude range), not a trained classifier.
+function deriveEnvironmentType(activity: string | null | undefined): string {
+  if (activity === "driving") return "vehicle";
+  if (activity === "walking") return "outdoor";
+  if (activity === "stationary") return "indoor_or_stationary";
+  return "unknown";
+}
+function deriveTerrainIndicator(altitudeRange: { min: number; max: number } | null | undefined): string {
+  if (!altitudeRange) return "unknown";
+  const span = (altitudeRange.max ?? 0) - (altitudeRange.min ?? 0);
+  return span > 20 ? "varied_elevation" : "flat";
+}
+
+// Best-effort proxy for "is this data unusually valuable right now" --
+// there is no dedicated "major news event" flag anywhere in the reports
+// table (checked: no such column exists; `trending_score` is a decaying
+// 24h virality score, not a durable event marker). The closest real,
+// stable signal is the report's own `category` -- 'crisis' covers
+// disasters/emergencies, 'politics' covers elections/political upheaval.
+// A product qualifies for the event premium when a majority of its
+// contributing reports share one of those categories, so a handful of
+// unrelated crisis-tagged reports mixed into an otherwise ordinary weekly
+// batch don't trigger it. Flagged to Jerry as a good candidate for a
+// dedicated admin-curated "major_event" flag if more precision is wanted.
+function isMajorEventGroup(members: Candidate[]): boolean {
+  if (members.length === 0) return false;
+  const majorCount = members.filter((m) => m.category === "crisis" || m.category === "politics").length;
+  return majorCount / members.length > 0.5;
+}
+
 function describeProduct(productType: ProductType, region: string, start: Date, reportCount: number) {
   const label = PRODUCT_LABELS[productType];
   const monthYear = start.toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-  const title = `${label}: ${region}, ${monthYear}`;
+  const regionDisplay = productType === "verified_location_intelligence" ? poiAreaLabel(region) : region;
+  const title = `${label}: ${regionDisplay}, ${monthYear}`;
+  const verification =
+    "Every reading is GroundStamp-verified (10-check authenticity pipeline) and carries a C2PA provenance chain -- not scraped from an app's background location access, captured during intentional, consented eyewitness reporting.";
   const descriptions: Record<ProductType, string> = {
     geo_telemetry_bundle: `Anonymized GPS paths, altitude, and motion data aggregated from ${reportCount} consented, GroundStamp-verified citizen-reporter recordings in ${region} during the week of ${start.toISOString().slice(0, 10)}.`,
     weather_ground_truth: `Ground-level barometric pressure and altitude readings aggregated from ${reportCount} consented recordings in ${region}, for weather model validation.`,
     motion_analytics: `Device motion (acceleration, angular velocity) and coarse activity classification aggregated from ${reportCount} consented recordings in ${region}.`,
     urban_activity: `Anonymized report density and time-of-day activity patterns across ${reportCount} citizen reports in ${region}.`,
     event_telemetry: `Telemetry correlated with ${reportCount} citizen reports categorized as real-world events in ${region}.`,
+    physical_ai_sensor_bundle: `${reportCount} consent-verified motion episodes from ${region} -- accelerometer, gyroscope, and magnetometer summaries paired with GPS paths and activity/environment classification, for robot learning and embodied-AI world models. ${verification}`,
+    pedestrian_mobility_dataset: `Anonymized pedestrian movement paths, speed, and dwell indicators aggregated from ${reportCount} consented recordings in ${region}, delivered as GeoJSON with derived mobility metrics. ${verification}`,
+    environmental_ground_truth: `Barometric pressure, altitude, and GPS readings from ${reportCount} consented recordings in ${region}, correlated with each report's event category -- including ground-level pressure during storms, floods, and other weather events, valuable for insurance claims validation and climate model training. ${verification}`,
+    alternative_data_feed: `Daily aggregated mobility and activity index for ${region}, derived from consented citizen reporting -- no raw GPS paths, trend data only. Subscription feed. ${verification}`,
+    verified_location_intelligence: `Anonymized visit patterns and dwell indicators near ${regionDisplay}, aggregated from ${reportCount} consented, GroundStamp-verified recordings. Unlike typical bid-stream location data -- where only roughly one-third of records pass basic accuracy standards -- every data point here is consent-confirmed and authenticity-verified. ${verification}`,
   };
   return { title, description: descriptions[productType] };
 }
 
-function suggestedPrice(dataPoints: number, periodStart: Date, region: string): number {
-  const base = dataPoints * 0.001;
+function suggestedPrice(productType: ProductType, dataPoints: number, periodStart: Date, region: string, eventMultiplier: number): number {
+  const base = dataPoints * BASE_RATE_PER_READING[productType];
   const ageDays = (Date.now() - periodStart.getTime()) / 86400000;
   const recency = ageDays < 7 ? 2 : ageDays < 30 ? 1.5 : 1;
   const metroPremium = isMetroRegion(region) ? 1.5 : 1;
-  return Math.max(25, Math.round(base * recency * metroPremium * 100) / 100);
+  return Math.max(25, Math.round(base * recency * metroPremium * eventMultiplier * 100) / 100);
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -134,9 +266,53 @@ type Candidate = {
   readingCount: number;
   category: string | null;
   createdAt: string;
+  durationSeconds: number | null;
   anonymizedPath: string;
   anonymized?: any;
 };
+
+// Shared by every per-type product insert below -- uploads the full/sample
+// JSON, flips the row to "ready", and writes the data_product_reports
+// junction (same revenue_share_weight math for every type, since
+// attribute_data_sale() reads this table generically regardless of
+// product_type).
+async function finalizeProduct(
+  supabase: SupabaseClient,
+  productId: string,
+  fullContent: unknown,
+  sampleContent: unknown,
+  members: Array<{ reportId: string; userId: string; readingCount: number }>,
+  totalDataPoints: number,
+  errors: string[]
+) {
+  const fullJson = JSON.stringify(fullContent);
+  const fullPath = `${productId}/full.json`;
+  const samplePath = `${productId}/sample.json`;
+
+  const [fullUpload, sampleUpload] = await Promise.all([
+    supabase.storage.from("data-products").upload(fullPath, fullJson, { contentType: "application/json", upsert: true }),
+    supabase.storage.from("data-products").upload(samplePath, JSON.stringify(sampleContent), { contentType: "application/json", upsert: true }),
+  ]);
+  if (fullUpload.error) errors.push(`full upload failed for ${productId}: ${fullUpload.error.message}`);
+  if (sampleUpload.error) errors.push(`sample upload failed for ${productId}: ${sampleUpload.error.message}`);
+
+  await supabase
+    .from("data_products")
+    .update({ sample_data_path: samplePath, full_data_path: fullPath, status: "ready", updated_at: new Date().toISOString() })
+    .eq("id", productId);
+
+  const junctionRows = members.map((m) => ({
+    data_product_id: productId,
+    report_id: m.reportId,
+    user_id: m.userId,
+    data_points_contributed: m.readingCount || 1,
+    revenue_share_weight: totalDataPoints > 0 ? (m.readingCount || 1) / totalDataPoints : 1 / members.length,
+  }));
+  const { error: juncErr } = await supabase.from("data_product_reports").insert(junctionRows);
+  if (juncErr) errors.push(`junction insert failed for ${productId}: ${juncErr.message}`);
+
+  return fullJson;
+}
 
 Deno.serve(async (req: Request) => {
   const expected = Deno.env.get("CRON_SECRET");
@@ -157,7 +333,7 @@ Deno.serve(async (req: Request) => {
     // placeholder -- see the file header.
     const { data: verifiedReports, error: repErr } = await supabase
       .from("reports")
-      .select("id, category, created_at")
+      .select("id, category, created_at, duration_seconds")
       .eq("status", "published")
       .not("groundstamp_verified_at", "is", null);
     if (repErr) throw repErr;
@@ -190,6 +366,7 @@ Deno.serve(async (req: Request) => {
         readingCount: p.reading_count ?? 0,
         category: reportMeta.get(p.report_id)?.category ?? null,
         createdAt: reportMeta.get(p.report_id)?.created_at,
+        durationSeconds: reportMeta.get(p.report_id)?.duration_seconds ?? null,
         anonymizedPath: p.anonymized_storage_path,
       }));
 
@@ -214,71 +391,200 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Group into region x week x product-type buckets. A single report can
+    // Group into bucket x week x product-type buckets. A single report can
     // feed multiple product types (it's the same consented data, repackaged
     // for different buyers), but never more than once into the same type.
+    // "bucket" is the metro-level region for every type except
+    // verified_location_intelligence, which groups on the finer POI grid
+    // instead (see poiAreaId).
     const groups = new Map<string, Candidate[]>();
     for (const c of loaded) {
       const gps = c.anonymized?.environmental?.initial_gps;
       if (!gps) continue; // nothing to region-bucket on
       const region = regionLabel(gps.lat, gps.lng);
+      const poiArea = poiAreaId(gps.lat, gps.lng);
       const wk = weekBucket(new Date(c.createdAt));
       for (const pt of PRODUCT_TYPES) {
         if (pt === "event_telemetry" && (!c.category || c.category === "other")) continue;
-        if (pt === "weather_ground_truth" && !c.anonymized?.environmental?.pressure_range) continue;
-        const key = `${region}|||${wk.key}|||${pt}`;
+        if ((pt === "weather_ground_truth" || pt === "environmental_ground_truth") && !c.anonymized?.environmental?.pressure_range) continue;
+        if (pt === "physical_ai_sensor_bundle" && !c.anonymized?.environmental?.motion_summary) continue;
+        if (pt === "alternative_data_feed" && !isMetroRegion(region)) continue; // metro editions only here; national edition is built separately below from the whole `loaded` pool
+        const bucket = pt === "verified_location_intelligence" ? poiArea : region;
+        const key = `${bucket}|||${wk.key}|||${pt}`;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(c);
       }
     }
 
     for (const [key, members] of groups) {
-      if (members.length < MIN_REPORTS_PER_PRODUCT) continue;
-      const [region, weekStartStr, productTypeStr] = key.split("|||");
+      const [bucket, weekStartStr, productTypeStr] = key.split("|||");
       const productType = productTypeStr as ProductType;
+      if (members.length < minReportsFor(productType)) continue;
       const weekStart = new Date(weekStartStr);
       const weekEnd = new Date(weekStart.getTime() + 7 * 86400000);
+      const region = bucket; // for verified_location_intelligence this is a poiAreaId, not a metro name -- describeProduct() formats it correctly
 
       const totalDataPoints = members.reduce((sum, m) => sum + (m.readingCount || 1), 0);
       const contributingUsers = new Set(members.map((m) => m.userId)).size;
+      const eventMultiplier = isMajorEventGroup(members) ? 3 : 1;
 
       const sources = await Promise.all(
-        members.map(async (m) => ({
-          source_hash: await sha256Hex(m.userId),
-          report_timestamp_utc: m.createdAt,
-          gps: m.anonymized.environmental?.initial_gps ?? null,
-          gps_path: m.anonymized.environmental?.gps_path ?? [],
-          altitude_range: m.anonymized.environmental?.altitude_range ?? null,
-          pressure_range: m.anonymized.environmental?.pressure_range ?? null,
-          motion_summary: m.anonymized.environmental?.motion_summary ?? null,
-          activity: m.anonymized.environmental?.activity ?? null,
-          reading_count: m.readingCount,
-        }))
+        members.map(async (m) => {
+          const env = m.anonymized.environmental ?? {};
+          return {
+            source_hash: await sha256Hex(m.userId),
+            report_timestamp_utc: m.createdAt,
+            category: m.category,
+            gps: env.initial_gps ?? null,
+            gps_path: env.gps_path ?? [],
+            altitude_range: env.altitude_range ?? null,
+            pressure_range: env.pressure_range ?? null,
+            motion_summary: env.motion_summary ?? null,
+            activity: env.activity ?? null,
+            environment_type: deriveEnvironmentType(env.activity),
+            terrain_indicator: deriveTerrainIndicator(env.altitude_range),
+            reading_count: m.readingCount,
+          };
+        })
       );
 
       const { title, description } = describeProduct(productType, region, weekStart, members.length);
+      const junctionMembers = members.map((m) => ({ reportId: m.reportId, userId: m.userId, readingCount: m.readingCount }));
 
-      const fullProduct = {
-        schema_version: "1.0",
-        product_type: productType,
-        region,
-        time_range: { start: weekStart.toISOString(), end: weekEnd.toISOString() },
-        data_points: totalDataPoints,
-        contributing_sources: contributingUsers,
-        sources,
-        metadata: {
-          collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
-          anonymization:
-            "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
-          consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
-          license: "See marketplace listing terms",
-        },
-      };
-      const sample = { ...fullProduct, sources: fullProduct.sources.slice(0, 100) };
+      let fullProduct: any;
+      let price: number;
+      let pricingModel: "one_time" | "subscription" = "one_time";
+      let subscriptionScope: "metro" | "national" | null = null;
 
-      const fullJson = JSON.stringify(fullProduct);
-      const fileSizeBytes = new TextEncoder().encode(fullJson).length;
-      const price = suggestedPrice(totalDataPoints, weekStart, region);
+      if (productType === "pedestrian_mobility_dataset") {
+        // GeoJSON with temporal attributes, plus the derived metrics the
+        // prompt asked for -- average walking speed and dwell time are
+        // computed for real from gps_path's per-point timestamps (the
+        // anonymized rollup keeps one point per second with a real
+        // timestamp -- see mobile/TELEMETRY_SCHEMA.md); "common routes" is
+        // the raw set of per-report path segments, not route-clustered (no
+        // route-matching service exists in this stack, so this is labeled
+        // as path samples rather than claiming named routes); the density
+        // heatmap is a coarse lat/lng grid point count.
+        const features: any[] = [];
+        const densityGrid: Record<string, number> = {};
+        let speedSum = 0;
+        let speedSamples = 0;
+        let dwellSecondsTotal = 0;
+        for (const s of sources) {
+          const path = s.gps_path as Array<{ lat: number; lng: number; timestamp?: number }>;
+          for (const pt of path) {
+            const cell = `${Math.round(pt.lat * 100) / 100},${Math.round(pt.lng * 100) / 100}`;
+            densityGrid[cell] = (densityGrid[cell] ?? 0) + 1;
+          }
+          for (let i = 1; i < path.length; i++) {
+            const a = path[i - 1];
+            const b = path[i];
+            if (a.timestamp == null || b.timestamp == null) continue;
+            const dtSec = (b.timestamp - a.timestamp) / 1000;
+            if (dtSec <= 0) continue;
+            const R = 6371000;
+            const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+            const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+            const h =
+              Math.sin(dLat / 2) ** 2 +
+              Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+            const distMeters = 2 * R * Math.asin(Math.sqrt(h));
+            const speed = distMeters / dtSec;
+            if (distMeters < 2) {
+              dwellSecondsTotal += dtSec; // barely moved between consecutive points -- counted as dwell, not travel
+            } else if (s.activity === "walking") {
+              speedSum += speed;
+              speedSamples++;
+            }
+          }
+          features.push({
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: path.map((p) => [p.lng, p.lat]) },
+            properties: { report_timestamp_utc: s.report_timestamp_utc, activity: s.activity, category: s.category },
+          });
+        }
+        fullProduct = {
+          schema_version: "1.0",
+          product_type: productType,
+          region,
+          time_range: { start: weekStart.toISOString(), end: weekEnd.toISOString() },
+          data_points: totalDataPoints,
+          contributing_sources: contributingUsers,
+          geojson: { type: "FeatureCollection", features },
+          derived_metrics: {
+            avg_walking_speed_mps: speedSamples > 0 ? Math.round((speedSum / speedSamples) * 100) / 100 : null,
+            dwell_time_seconds_total: Math.round(dwellSecondsTotal),
+            density_grid: densityGrid,
+          },
+          metadata: {
+            collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
+            anonymization: "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
+            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            license: "See marketplace listing terms",
+            note: "'Common routes' are per-report path samples, not route-clustered -- no route-matching service is integrated.",
+          },
+        };
+      } else if (productType === "verified_location_intelligence") {
+        const hourCounts = new Array(24).fill(0);
+        for (const m of members) {
+          const h = new Date(m.createdAt).getUTCHours();
+          hourCounts[h]++;
+        }
+        const durations = members.map((m) => m.durationSeconds).filter((d): d is number => d != null && d > 0);
+        const avgDuration = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
+        fullProduct = {
+          schema_version: "1.0",
+          product_type: productType,
+          poi_area_id: region,
+          time_range: { start: weekStart.toISOString(), end: weekEnd.toISOString() },
+          visit_count: members.length,
+          contributing_sources: contributingUsers,
+          time_of_day_distribution: hourCounts,
+          // Proxy only -- these are independent recordings, not a tracked
+          // continuous visit, so this is each recording's own duration
+          // (reports.duration_seconds), not true dwell-time-at-location.
+          avg_recording_duration_seconds: avgDuration,
+          sources: sources.map(({ source_hash, report_timestamp_utc, category, activity }) => ({ source_hash, report_timestamp_utc, category, activity })),
+          metadata: {
+            collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
+            anonymization: "GPS rounded to 3 decimal places (~110m); user IDs hashed; no PII included",
+            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            verification: "Every data point is GroundStamp-verified and consent-confirmed, unlike typical bid-stream location data.",
+            license: "See marketplace listing terms",
+          },
+        };
+      } else if (productType === "alternative_data_feed") {
+        fullProduct = buildAltFeedContent(members, region, "metro", weekStart, weekEnd);
+        pricingModel = "subscription";
+        subscriptionScope = "metro";
+      } else {
+        fullProduct = {
+          schema_version: "1.0",
+          product_type: productType,
+          region,
+          time_range: { start: weekStart.toISOString(), end: weekEnd.toISOString() },
+          data_points: totalDataPoints,
+          contributing_sources: contributingUsers,
+          sources,
+          metadata: {
+            collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
+            anonymization:
+              "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
+            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            license: "See marketplace listing terms",
+          },
+        };
+      }
+
+      price =
+        pricingModel === "subscription"
+          ? ALT_FEED_METRO_MONTHLY
+          : suggestedPrice(productType, totalDataPoints, weekStart, region, eventMultiplier);
+
+      const sample = Array.isArray(fullProduct.sources) ? { ...fullProduct, sources: fullProduct.sources.slice(0, 100) } : fullProduct;
+      const fullJsonPreview = JSON.stringify(fullProduct);
+      const fileSizeBytes = new TextEncoder().encode(fullJsonPreview).length;
 
       const { data: inserted, error: insErr } = await supabase
         .from("data_products")
@@ -294,6 +600,9 @@ Deno.serve(async (req: Request) => {
           contributing_users: contributingUsers,
           file_size_bytes: fileSizeBytes,
           suggested_price: price,
+          marketplace_tags: PRODUCT_TAGS[productType],
+          pricing_model: pricingModel,
+          subscription_scope: subscriptionScope,
           status: "packaging",
         })
         .select("id")
@@ -305,32 +614,59 @@ Deno.serve(async (req: Request) => {
       }
 
       const productId = inserted.id as string;
-      const fullPath = `${productId}/full.json`;
-      const samplePath = `${productId}/sample.json`;
-
-      const [fullUpload, sampleUpload] = await Promise.all([
-        supabase.storage.from("data-products").upload(fullPath, fullJson, { contentType: "application/json", upsert: true }),
-        supabase.storage.from("data-products").upload(samplePath, JSON.stringify(sample), { contentType: "application/json", upsert: true }),
-      ]);
-      if (fullUpload.error) errors.push(`full upload failed for ${productId}: ${fullUpload.error.message}`);
-      if (sampleUpload.error) errors.push(`sample upload failed for ${productId}: ${sampleUpload.error.message}`);
-
-      await supabase
-        .from("data_products")
-        .update({ sample_data_path: samplePath, full_data_path: fullPath, status: "ready", updated_at: new Date().toISOString() })
-        .eq("id", productId);
-
-      const junctionRows = members.map((m) => ({
-        data_product_id: productId,
-        report_id: m.reportId,
-        user_id: m.userId,
-        data_points_contributed: m.readingCount || 1,
-        revenue_share_weight: totalDataPoints > 0 ? (m.readingCount || 1) / totalDataPoints : 1 / members.length,
-      }));
-      const { error: juncErr } = await supabase.from("data_product_reports").insert(junctionRows);
-      if (juncErr) errors.push(`junction insert failed for ${productId}: ${juncErr.message}`);
-
+      await finalizeProduct(supabase, productId, fullProduct, sample, junctionMembers, totalDataPoints, errors);
       productsCreated++;
+    }
+
+    // Alternative Data Feed, national edition -- one feed spanning every
+    // eligible region this run (not bucketed by metro or by week), priced
+    // flat per the prompt. "National" here means "everything this run,"
+    // since there's no real country-boundary logic anywhere in this
+    // schema (location_lat/lng carry no country code) -- labeled "Global"
+    // rather than overclaiming a specific country's coverage.
+    const nationalCandidates = loaded.filter((c) => c.anonymized?.environmental?.initial_gps && !alreadyIncludedInGroups(c, groups));
+    if (nationalCandidates.length >= MIN_REPORTS_FOR_NATIONAL_FEED) {
+      const times = nationalCandidates.map((c) => new Date(c.createdAt).getTime());
+      const rangeStart = new Date(Math.min(...times));
+      const rangeEnd = new Date();
+      const totalDataPoints = nationalCandidates.reduce((sum, m) => sum + (m.readingCount || 1), 0);
+      const contributingUsers = new Set(nationalCandidates.map((m) => m.userId)).size;
+      const fullProduct = buildAltFeedContent(nationalCandidates, "Global", "national", rangeStart, rangeEnd);
+      const sample = fullProduct;
+      const fullJsonPreview = JSON.stringify(fullProduct);
+      const fileSizeBytes = new TextEncoder().encode(fullJsonPreview).length;
+      const { title, description } = describeProduct("alternative_data_feed", "Global", rangeStart, nationalCandidates.length);
+
+      const { data: inserted, error: insErr } = await supabase
+        .from("data_products")
+        .insert({
+          product_type: "alternative_data_feed",
+          title: `${title} (National)`,
+          description,
+          region: "Global",
+          time_range_start: rangeStart.toISOString(),
+          time_range_end: rangeEnd.toISOString(),
+          report_count: nationalCandidates.length,
+          data_point_count: totalDataPoints,
+          contributing_users: contributingUsers,
+          file_size_bytes: fileSizeBytes,
+          suggested_price: ALT_FEED_NATIONAL_MONTHLY,
+          marketplace_tags: PRODUCT_TAGS.alternative_data_feed,
+          pricing_model: "subscription",
+          subscription_scope: "national",
+          status: "packaging",
+        })
+        .select("id")
+        .single();
+
+      if (insErr || !inserted) {
+        errors.push(`insert national alternative_data_feed failed: ${insErr?.message ?? "no row returned"}`);
+      } else {
+        const productId = inserted.id as string;
+        const junctionMembers = nationalCandidates.map((m) => ({ reportId: m.reportId, userId: m.userId, readingCount: m.readingCount }));
+        await finalizeProduct(supabase, productId, fullProduct, sample, junctionMembers, totalDataPoints, errors);
+        productsCreated++;
+      }
     }
 
     await logPipeline(
@@ -348,3 +684,52 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, error: message }, 500);
   }
 });
+
+// A candidate already used by ANY group this run is excluded from the
+// national Alternative Data Feed too -- otherwise the same report's
+// revenue_share_weight gets diluted across an unbounded number of extra
+// products with no real limit. (It can still legitimately appear in
+// several of the per-type/per-metro groups above, same as every other
+// product type -- this only keeps the *national* feed from double-pulling
+// a report that's already feeding its own metro's alternative_data_feed
+// edition.)
+function alreadyIncludedInGroups(c: Candidate, groups: Map<string, Candidate[]>): boolean {
+  for (const [key, members] of groups) {
+    if (!key.endsWith("|||alternative_data_feed")) continue;
+    if (members.includes(c)) return true;
+  }
+  return false;
+}
+
+// Daily aggregated mobility index -- no raw GPS paths, deliberately, per
+// the prompt ("hedge funds want trends, not individual traces").
+function buildAltFeedContent(members: Candidate[], region: string, scope: "metro" | "national", start: Date, end: Date) {
+  const byDay = new Map<string, { reportCount: number; dataPoints: number }>();
+  for (const m of members) {
+    const day = new Date(m.createdAt).toISOString().slice(0, 10);
+    const bucket = byDay.get(day) ?? { reportCount: 0, dataPoints: 0 };
+    bucket.reportCount++;
+    bucket.dataPoints += m.readingCount || 1;
+    byDay.set(day, bucket);
+  }
+  const timeSeries = Array.from(byDay.entries())
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([date, v]) => ({ date, report_count: v.reportCount, data_point_count: v.dataPoints }));
+
+  return {
+    schema_version: "1.0",
+    product_type: "alternative_data_feed",
+    scope,
+    region,
+    time_range: { start: start.toISOString(), end: end.toISOString() },
+    contributing_sources: new Set(members.map((m) => m.userId)).size,
+    time_series: timeSeries,
+    metadata: {
+      collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
+      note: "Aggregated daily index only -- no individual GPS traces are included in this feed.",
+      consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+      license: "See marketplace listing terms -- subscription product, billed monthly.",
+      billing: "Pricing is set here (metro $500/mo, national $2,000/mo); actual recurring invoicing/delivery (API or S3 drop) to a buyer is not wired up yet -- no B2B subscription billing exists in this codebase today, only Stripe Connect for reporter payouts.",
+    },
+  };
+}

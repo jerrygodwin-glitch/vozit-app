@@ -34,8 +34,23 @@ function isMetroRegion(region: string): boolean {
   return !/^Region /.test(region);
 }
 
-function suggestedPrice(dataPoints: number, periodStart: Date, region: string): number {
-  const base = dataPoints * 0.001;
+// Mirrors package-data-products' per-type base rate (Prompt 5) so a
+// repackaged premium product (physical_ai_sensor_bundle, environmental_
+// ground_truth, verified_location_intelligence) doesn't silently fall
+// back to the original $0.001/reading rate after a consent revocation.
+// Event-premium (3x for crisis/politics-majority batches) is intentionally
+// NOT recomputed here -- that would need re-reading every surviving
+// report's category and redoing the majority check, and this path only
+// ever repackages what already existed, never appends something new that
+// could change the outcome.
+const BASE_RATE_PER_READING: Record<string, number> = {
+  physical_ai_sensor_bundle: 0.003,
+  environmental_ground_truth: 0.002,
+  verified_location_intelligence: 0.002,
+};
+
+function suggestedPrice(dataPoints: number, periodStart: Date, region: string, productType: string): number {
+  const base = dataPoints * (BASE_RATE_PER_READING[productType] ?? 0.001);
   const ageDays = (Date.now() - periodStart.getTime()) / 86400000;
   const recency = ageDays < 7 ? 2 : ageDays < 30 ? 1.5 : 1;
   const metroPremium = isMetroRegion(region) ? 1.5 : 1;
@@ -110,28 +125,62 @@ export async function repackageAfterRevocation(
   }
 
   const weekStart = new Date(archivedProduct.time_range_start);
+  const isSubscription = archivedProduct.pricing_model === "subscription";
 
-  const fullProduct = {
-    schema_version: archivedProduct.schema_version,
-    product_type: archivedProduct.product_type,
-    region: archivedProduct.region,
-    time_range: { start: archivedProduct.time_range_start, end: archivedProduct.time_range_end },
-    data_points: totalDataPoints,
-    contributing_sources: contributingUsersSet.size,
-    sources: sources.map(({ user_id, report_id, ...rest }) => rest), // strip internal-only fields before publishing
-    metadata: {
-      collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
-      anonymization:
-        "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
-      consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
-      license: "See marketplace listing terms",
-      note: `Repackaged ${new Date().toISOString().slice(0, 10)} after a contributor revoked consent; ${revokedReportIds.size} report(s) removed from the original product.`,
-    },
-  };
-  const sample = { ...fullProduct, sources: fullProduct.sources.slice(0, 100) };
+  // alternative_data_feed's whole pitch is "no raw GPS traces" -- the
+  // generic sources[] rebuild below carries gps_path/altitude_range/etc,
+  // which would silently reintroduce exactly what that product type
+  // promises buyers it never includes. Rebuild it as the same day-bucketed
+  // index package-data-products.ts produces instead.
+  const fullProduct: any =
+    archivedProduct.product_type === "alternative_data_feed"
+      ? (() => {
+          const byDay = new Map<string, { reportCount: number; dataPoints: number }>();
+          for (const s of sources) {
+            const day = new Date(s.report_timestamp_utc).toISOString().slice(0, 10);
+            const bucket = byDay.get(day) ?? { reportCount: 0, dataPoints: 0 };
+            bucket.reportCount++;
+            bucket.dataPoints += s.reading_count || 1;
+            byDay.set(day, bucket);
+          }
+          return {
+            schema_version: archivedProduct.schema_version,
+            product_type: archivedProduct.product_type,
+            scope: archivedProduct.subscription_scope ?? "metro",
+            region: archivedProduct.region,
+            time_range: { start: archivedProduct.time_range_start, end: archivedProduct.time_range_end },
+            contributing_sources: contributingUsersSet.size,
+            time_series: Array.from(byDay.entries())
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([date, v]) => ({ date, report_count: v.reportCount, data_point_count: v.dataPoints })),
+            metadata: {
+              note: `Repackaged ${new Date().toISOString().slice(0, 10)} after a contributor revoked consent; ${revokedReportIds.size} report(s) removed from the original feed. No individual GPS traces are included in this feed.`,
+              consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+              license: "See marketplace listing terms -- subscription product, billed monthly.",
+            },
+          };
+        })()
+      : {
+          schema_version: archivedProduct.schema_version,
+          product_type: archivedProduct.product_type,
+          region: archivedProduct.region,
+          time_range: { start: archivedProduct.time_range_start, end: archivedProduct.time_range_end },
+          data_points: totalDataPoints,
+          contributing_sources: contributingUsersSet.size,
+          sources: sources.map(({ user_id, report_id, ...rest }) => rest), // strip internal-only fields before publishing
+          metadata: {
+            collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
+            anonymization:
+              "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
+            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            license: "See marketplace listing terms",
+            note: `Repackaged ${new Date().toISOString().slice(0, 10)} after a contributor revoked consent; ${revokedReportIds.size} report(s) removed from the original product.`,
+          },
+        };
+  const sample = Array.isArray(fullProduct.sources) ? { ...fullProduct, sources: fullProduct.sources.slice(0, 100) } : fullProduct;
   const fullJson = JSON.stringify(fullProduct);
   const fileSizeBytes = new TextEncoder().encode(fullJson).length;
-  const price = suggestedPrice(totalDataPoints, weekStart, archivedProduct.region);
+  const price = isSubscription ? archivedProduct.suggested_price ?? 500 : suggestedPrice(totalDataPoints, weekStart, archivedProduct.region, archivedProduct.product_type);
 
   const { data: inserted, error: insErr } = await supabase
     .from("data_products")
@@ -148,6 +197,9 @@ export async function repackageAfterRevocation(
       schema_version: archivedProduct.schema_version,
       file_size_bytes: fileSizeBytes,
       suggested_price: price,
+      marketplace_tags: archivedProduct.marketplace_tags ?? [],
+      pricing_model: archivedProduct.pricing_model ?? "one_time",
+      subscription_scope: archivedProduct.subscription_scope ?? null,
       status: "packaging",
     })
     .select("id")
