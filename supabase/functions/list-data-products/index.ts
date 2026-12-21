@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { type Marketplace, type DataProductRow } from "../_shared/marketplace-utils.ts";
 import { listOnMarketplace, delistFromMarketplace } from "../_shared/marketplace-connectors.ts";
+import { repackageAfterRevocation } from "../_shared/repackage.ts";
 
 // Master listing orchestrator. Runs daily, right after package-data-products
 // (see the pg_cron schedule -- this job is set to run a few minutes later).
@@ -44,6 +45,7 @@ Deno.serve(async (req: Request) => {
   let listedCount = 0;
   let delistedCount = 0;
   let retriedCount = 0;
+  let repackagedCount = 0;
 
   const MAX_RETRY_ATTEMPTS = 6; // ~5min, 10min, 20min, 40min, 80min, 160min of backoff before giving up
 
@@ -96,11 +98,13 @@ Deno.serve(async (req: Request) => {
     }
 
     // 1. De-list anything whose consent was revoked after it was sold.
-    // Privacy-first default: the whole product is pulled (not just the
-    // revoking reporter's share), since repackaging a smaller replacement
-    // batch is a separate job, not done automatically here -- the next
-    // scheduled run of package-data-products naturally excludes the
-    // revoked report from any NEW batch on its own.
+    // Privacy-first default: the whole product is pulled immediately (not
+    // just the revoking reporter's share), then -- if enough surviving
+    // contributors remain -- a smaller replacement product is packaged
+    // from just their data and goes out as a normal "ready" product on the
+    // next pass (see repackageAfterRevocation in ../_shared/repackage.ts).
+    // Past dividends already paid out from the original sale are never
+    // clawed back; only future listings are affected.
     const { data: listedProducts } = await supabase
       .from("data_products")
       .select("id, product_type, title, description, region, time_range_start, time_range_end, report_count, data_point_count, contributing_users, schema_version, sample_data_path, full_data_path, file_size_bytes, suggested_price, status, marketplace_listings, troveo_exclusive, created_at, updated_at")
@@ -120,6 +124,27 @@ Deno.serve(async (req: Request) => {
       }
       await supabase.from("data_products").update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", product.id);
       delistedCount++;
+
+      const revokedReportIds = new Set((revoked ?? []).map((r: any) => r.report_id));
+      const repack = await repackageAfterRevocation(supabase, product, revokedReportIds);
+      if (repack.repackaged) {
+        repackagedCount++;
+        await supabase.from("pipeline_logs").insert({
+          operation: "repackage-after-revocation",
+          status: "success",
+          details: { original_product_id: product.id, new_product_id: repack.newProductId, revoked_report_count: revokedReportIds.size },
+          products_created: 1,
+          error: null,
+        });
+      } else {
+        await supabase.from("pipeline_logs").insert({
+          operation: "repackage-after-revocation",
+          status: "success",
+          details: { original_product_id: product.id, revoked_report_count: revokedReportIds.size, skipped_reason: repack.reason },
+          products_created: 0,
+          error: null,
+        });
+      }
     }
 
     // 2. List everything newly packaged and ready.
@@ -164,10 +189,10 @@ Deno.serve(async (req: Request) => {
     await logPipeline(
       supabase,
       errors.length ? "partial" : "success",
-      { listed_count: listedCount, delisted_count: delistedCount, retried_count: retriedCount, errors },
+      { listed_count: listedCount, delisted_count: delistedCount, retried_count: retriedCount, repackaged_count: repackagedCount, errors },
       errors.length ? errors.join("; ") : null
     );
-    return jsonResponse({ ok: true, listed: listedCount, delisted: delistedCount, retried: retriedCount, errors });
+    return jsonResponse({ ok: true, listed: listedCount, delisted: delistedCount, retried: retriedCount, repackaged: repackagedCount, errors });
   } catch (e) {
     const message = String((e as Error)?.message ?? e);
     await logPipeline(supabase, "error", {}, message);

@@ -48,8 +48,10 @@ export async function registerForPushNotifications(): Promise<boolean> {
 }
 
 // data.type values that are actually sent today (src/lib/push-notifications.ts
-// call sites). report_licensed / ground_truth_dividend / verification_complete
-// have no real sender yet -- not handled here, nothing fabricated to route to.
+// call sites, plus src/app/api/internal/send-push for the Ground Truth
+// Dividend attribution engine). report_licensed / verification_complete
+// still have no real sender -- not handled here, nothing fabricated to
+// route to.
 function routeNotificationTap(data: Record<string, any> | undefined) {
   if (!data?.type) return;
   switch (data.type) {
@@ -57,6 +59,7 @@ function routeNotificationTap(data: Record<string, any> | undefined) {
       navigateFromRoot('Assignments', { screen: 'AssignmentDetail', params: { assignmentId: data.assignmentId } });
       break;
     case 'payout_completed':
+    case 'ground_truth_dividend':
       navigateFromRoot('Earnings', { screen: 'EarningsHome' });
       break;
     default:

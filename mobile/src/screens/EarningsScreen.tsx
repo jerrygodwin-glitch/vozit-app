@@ -17,6 +17,7 @@ const SOURCE_LABELS: Record<string, string> = {
   task_reward: 'Assignment reward',
   tip: 'Tip',
   assignment_fee: 'Assignment fee',
+  ground_truth_dividend: 'Ground Truth Dividend',
 };
 
 type Balance = { available: number; pending: number; total: number };

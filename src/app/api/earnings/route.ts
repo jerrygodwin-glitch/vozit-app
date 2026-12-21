@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       .map(e => ({ id: e.id, amount: Number(e.amount), source: e.source, created_at: e.created_at }))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
-    const bySource: Record<string, number> = { ad_revenue: 0, licensing: 0, tip: 0, assignment_fee: 0, task_reward: 0, other: 0 }
+    const bySource: Record<string, number> = { ad_revenue: 0, licensing: 0, tip: 0, assignment_fee: 0, task_reward: 0, ground_truth_dividend: 0, other: 0 }
     let total = 0
     for (const e of entries) {
       total += e.amount

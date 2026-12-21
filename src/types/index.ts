@@ -101,7 +101,7 @@ export interface Earning {
   user_id: string
   report_id?: string
   amount: number
-  source: 'ad_revenue' | 'licensing' | 'tip' | 'assignment_fee'
+  source: 'ad_revenue' | 'licensing' | 'tip' | 'assignment_fee' | 'ground_truth_dividend'
   created_at: string
   hold_until: string
   paid_out: boolean
