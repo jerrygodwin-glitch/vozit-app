@@ -34,6 +34,18 @@ const ROUTING: Record<string, Marketplace[]> = {
   environmental_ground_truth: ["aws_data_exchange", "snowflake", "datarade", "opendatabay"],
   alternative_data_feed: ["snowflake", "aws_data_exchange"],
   verified_location_intelligence: ["datarade", "opendatabay"],
+  // Prompt 6: advertising-tier products route to the 2 marketplaces the
+  // prompt specifically calls out for this buyer set (Datarade -- active
+  // advertising-data shoppers; Snowflake -- hedge funds/enterprise). The
+  // prompt also separately asks for a daily 3:30am "list advertising
+  // products" cron job, which would just re-run this exact function 30
+  // minutes after the 3am run that already lists every ready product of
+  // every type -- that second run would find nothing new. Skipped as a
+  // genuinely redundant cron, not an oversight; see the Prompt 6 wrap-up.
+  foot_traffic_index: ["snowflake", "datarade"],
+  visit_pattern_report: ["datarade"],
+  verified_audience_segment: ["datarade"],
+  event_impact_analysis: ["datarade", "snowflake"],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {

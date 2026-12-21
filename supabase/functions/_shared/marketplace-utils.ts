@@ -51,6 +51,14 @@ const PRODUCT_TYPE_BUYER_CATEGORY_IDS: Record<string, string[]> = {
   environmental_ground_truth: ["weather_climate", "insurance", "government_ngo", "academic"],
   alternative_data_feed: ["hedge_funds", "financial_risk", "commercial_real_estate"],
   verified_location_intelligence: ["advertising", "retail_cpg", "tourism"],
+  // Prompt 6's 6 target segments (ad attribution/geofencing, retail
+  // analytics, commercial real estate, hedge funds, tourism boards, CPG
+  // brands) all map onto ids already in the Prompt 5 taxonomy -- no new
+  // buyer-category ids were needed.
+  foot_traffic_index: ["hedge_funds", "commercial_real_estate", "financial_risk"],
+  visit_pattern_report: ["retail_cpg", "commercial_real_estate", "tourism"],
+  verified_audience_segment: ["advertising", "retail_cpg"],
+  event_impact_analysis: ["tourism", "government_ngo", "insurance", "osint"],
 };
 
 export function buyerCategoriesFor(productType: string): string[] {
@@ -68,6 +76,10 @@ const PRODUCT_TYPE_MARKETPLACE_CATEGORY: Record<string, string> = {
   environmental_ground_truth: "Weather",
   alternative_data_feed: "Economic/Alternative Data",
   verified_location_intelligence: "Geospatial",
+  foot_traffic_index: "Economic/Alternative Data",
+  visit_pattern_report: "Urban",
+  verified_audience_segment: "Advertising/Audience",
+  event_impact_analysis: "Geospatial",
 };
 
 export function formatProductForMarketplace(product: DataProductRow, marketplace: Marketplace) {

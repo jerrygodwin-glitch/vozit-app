@@ -18,6 +18,8 @@ type ConsentRow = {
   report_id: string;
   consent_timestamp: string;
   revoked_at: string | null;
+  general_consent: boolean;
+  advertising_consent: boolean;
   reportTitle: string;
 };
 
@@ -52,7 +54,7 @@ export default function DataPrivacyScreen({ navigation }: Props) {
 
       const { data: rows } = await supabase
         .from('telemetry_consent')
-        .select('id, report_id, consent_timestamp, revoked_at')
+        .select('id, report_id, consent_timestamp, revoked_at, general_consent, advertising_consent')
         .eq('user_id', uid)
         .order('consent_timestamp', { ascending: false });
 
@@ -116,7 +118,10 @@ export default function DataPrivacyScreen({ navigation }: Props) {
         supabase.from('reports').select('id, title, status, created_at').eq('user_id', userId),
         supabase.from('earnings').select('id, amount, source, report_id, created_at').eq('user_id', userId),
         supabase.from('licenses').select('report_id, price, status, licensee_org, created_at').eq('reporter_id', userId),
-        supabase.from('telemetry_consent').select('report_id, consent_timestamp, revoked_at').eq('user_id', userId),
+        supabase
+          .from('telemetry_consent')
+          .select('report_id, consent_timestamp, revoked_at, general_consent, advertising_consent')
+          .eq('user_id', userId),
         authedFetch('/api/payouts').then((r) => r.json()).catch(() => ({ payouts: [] })),
       ]);
 
@@ -188,9 +193,10 @@ export default function DataPrivacyScreen({ navigation }: Props) {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Telemetry & Sensor Data</Text>
           <Text style={styles.cardText}>
-            When you record a live report, you can choose to share your device's sensor data (location, compass, tilt) to help verify it. That choice is
-            made each time you record -- it isn't a single account-wide setting. Below is a history of reports where you shared it, and you can revoke
-            access at any time.
+            When you record a live report, you can separately choose to share your device's sensor data (for AI training, weather, and research) and/or
+            your anonymized, coarsened location data (for advertising, retail, and real estate insights). Each choice is made per recording -- neither is
+            a single account-wide setting, and you don't need one to give the other. Below is a history of reports where you shared either, and you can
+            revoke access at any time.
           </Text>
         </View>
 
@@ -211,6 +217,13 @@ export default function DataPrivacyScreen({ navigation }: Props) {
                       Shared {formatDate(c.consent_timestamp)}
                       {c.revoked_at ? ` · Revoked ${formatDate(c.revoked_at)}` : ''}
                     </Text>
+                    {!c.revoked_at && (
+                      <Text style={styles.consentTags}>
+                        {[c.general_consent && 'Sensor data (AI, weather, research)', c.advertising_consent && 'Location insights (advertising)']
+                          .filter(Boolean)
+                          .join('  ·  ')}
+                      </Text>
+                    )}
                   </View>
                   {!c.revoked_at && (
                     <View style={styles.consentActions}>
@@ -297,6 +310,7 @@ const styles = StyleSheet.create({
   consentTextWrap: { flex: 1 },
   consentTitle: { color: theme.colors.dark, fontFamily: theme.fonts.bodyMedium, fontSize: 13 },
   consentDate: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11, marginTop: 2 },
+  consentTags: { color: theme.colors.orange, fontFamily: theme.fonts.bodyMedium, fontSize: 10, marginTop: 3 },
   consentActions: { flexDirection: 'row', gap: 14 },
   linkButton: { paddingVertical: 4 },
   linkButtonText: { color: theme.colors.blue, fontFamily: theme.fonts.bodySemiBold, fontSize: 12 },

@@ -103,6 +103,7 @@ export default function UploadScreen({ route, navigation }: Props) {
 
   const [witnessedFirsthand, setWitnessedFirsthand] = useState(isLive);
   const [telemetryConsent, setTelemetryConsent] = useState(false);
+  const [advertisingConsent, setAdvertisingConsent] = useState(false);
 
   const [needsAgreement, setNeedsAgreement] = useState(false);
   const [showAgreementModal, setShowAgreementModal] = useState(false);
@@ -150,6 +151,7 @@ export default function UploadScreen({ route, navigation }: Props) {
       if (draft.language) setLanguage(draft.language);
       if (typeof draft.witnessedFirsthand === 'boolean') setWitnessedFirsthand(draft.witnessedFirsthand);
       if (typeof draft.telemetryConsent === 'boolean') setTelemetryConsent(draft.telemetryConsent);
+      if (typeof draft.advertisingConsent === 'boolean') setAdvertisingConsent(draft.advertisingConsent);
       if (draft.assignmentId) {
         setAssignmentCtx((prev) =>
           prev ?? { id: draft.assignmentId, title: draft.assignmentTitle ?? '', feePerReport: draft.assignmentFeePerReport ?? 0, funded: !!draft.assignmentFunded }
@@ -212,6 +214,7 @@ export default function UploadScreen({ route, navigation }: Props) {
           language,
           witnessedFirsthand,
           telemetryConsent,
+          advertisingConsent,
           durationSeconds,
           assignmentId: assignmentCtx?.id,
           assignmentTitle: assignmentCtx?.title,
@@ -220,7 +223,7 @@ export default function UploadScreen({ route, navigation }: Props) {
         })
       );
     } catch {}
-  }, [pendingReportsDir, reportId, headline, what, whereText, locationLat, locationLng, whenHappened, who, why, language, witnessedFirsthand, telemetryConsent, durationSeconds, assignmentCtx]);
+  }, [pendingReportsDir, reportId, headline, what, whereText, locationLat, locationLng, whenHappened, who, why, language, witnessedFirsthand, telemetryConsent, advertisingConsent, durationSeconds, assignmentCtx]);
 
   const cleanupLocalFiles = useCallback(() => {
     try {
@@ -350,7 +353,7 @@ export default function UploadScreen({ route, navigation }: Props) {
       if (!reportRes.ok) throw new Error(reportData.error || 'Could not publish your report. Please try again.');
       const report = reportData.report;
 
-      if (telemetryConsent && isLive) {
+      if ((telemetryConsent || advertisingConsent) && isLive) {
         try {
           const consentTimestamp = new Date().toISOString();
           await packageAndUpload(telemetryPackage, report.id, user.id, consentTimestamp);
@@ -358,6 +361,8 @@ export default function UploadScreen({ route, navigation }: Props) {
             report_id: report.id,
             user_id: user.id,
             consent_timestamp: consentTimestamp,
+            general_consent: telemetryConsent,
+            advertising_consent: advertisingConsent,
           });
         } catch {
           // The report itself already published successfully -- a failed
@@ -531,16 +536,33 @@ export default function UploadScreen({ route, navigation }: Props) {
 
           <View style={styles.consentRow}>
             <View style={styles.consentText}>
-              <Text style={styles.consentLabel}>Allow telemetry data use</Text>
+              <Text style={styles.consentLabel}>Allow sensor data use (AI, weather, research)</Text>
               <Text style={styles.consentDescription}>
                 {isLive
-                  ? 'Allow anonymized sensor telemetry from this report to be included in future data licensing. Your identity is never shared.'
+                  ? 'Allow anonymized sensor telemetry from this report to be included in AI training, weather research, robotics, and academic data licensing. Your identity is never shared.'
                   : "Not available -- this video wasn't recorded live through the app, so there's no sensor data to share."}
               </Text>
             </View>
             <Switch
               value={isLive && telemetryConsent}
               onValueChange={setTelemetryConsent}
+              disabled={!isLive}
+              trackColor={{ true: theme.colors.orange }}
+            />
+          </View>
+
+          <View style={styles.consentRow}>
+            <View style={styles.consentText}>
+              <Text style={styles.consentLabel}>Allow anonymized location insights (advertising, retail, real estate)</Text>
+              <Text style={styles.consentDescription}>
+                {isLive
+                  ? 'A separate, independent choice -- allow your anonymized, coarsened location data to be included in advertising, retail, real estate, and tourism data products. You can turn this on without the option above, or leave it off entirely.'
+                  : "Not available -- this video wasn't recorded live through the app, so there's no sensor data to share."}
+              </Text>
+            </View>
+            <Switch
+              value={isLive && advertisingConsent}
+              onValueChange={setAdvertisingConsent}
               disabled={!isLive}
               trackColor={{ true: theme.colors.orange }}
             />

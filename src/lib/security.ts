@@ -86,6 +86,10 @@ export const RATE_LIMITS = {
   // Each uncached hit is a real paid API call — cap it per requester,
   // not just per report, so looping garbage lang codes can't run up costs.
   translate:    { max: 20,  window: 3600 },
+  // Public, unauthenticated lead-capture form on /advertising-data --
+  // generous enough for a real buyer filling it out more than once, tight
+  // enough to stop it being used as a free email-sending relay.
+  leads:        { max: 5,   window: 3600 },
 }
 
 // ── 2. WEBHOOK SIGNATURE VERIFICATION ────────────────────────
