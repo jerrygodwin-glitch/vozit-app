@@ -426,6 +426,19 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
         </div>
       </div>
 
+      {/* FOR DATA & ANALYTICS BUYERS */}
+      <div style={{ background: '#fff', padding: '48px 20px' }}>
+        <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
+          <h2 style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>For data & analytics buyers</h2>
+          <p style={{ fontSize: 15, color: '#666', lineHeight: 1.7, marginBottom: 20 }}>
+            VozIt! also turns its global reporter network into privacy-safe, aggregated location and event data — foot-traffic indices, event-impact and catastrophe-risk analytics, and real-world motion data for AI and robotics training. All data is stripped of individual-level identity before sale, available via self-serve API or data feed.
+          </p>
+          <a href="/advertising-data" className="cta" style={{ display: 'inline-block', padding: '10px 24px', borderRadius: 10, background: '#0a3ff1', color: '#fff', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>
+            Explore data products
+          </a>
+        </div>
+      </div>
+
       {/* FAQ */}
       <div style={{ padding: '48px 20px', background: '#fff' }}>
         <div style={{ maxWidth: 700, margin: '0 auto' }}>
@@ -453,7 +466,7 @@ export function LandingClient({ reports, assignments }: { reports: any[]; assign
             <span style={{ color: '#fff', fontWeight: 700 }}>VozIt!</span>
           </div>
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            {[{ l: 'Feed', h: '/feed' }, { l: 'Assignments', h: '/assignments' }, { l: 'Licensing', h: '/licensing' }, { l: 'Why VozIt!', h: '#why-vozit' }, { l: 'About', h: '#about' }, { l: 'Contact', h: '/contact' }, { l: 'Terms', h: '/terms' }, { l: 'Privacy', h: '/privacy' }, { l: 'DMCA / Copyright', h: '/policies/dmca' }, { l: 'Cookies', h: '/policies/cookies' }, { l: 'Safety', h: '/policies/safety' }, { l: 'All Policies', h: '/policies' }].map(t => (
+            {[{ l: 'Feed', h: '/feed' }, { l: 'Assignments', h: '/assignments' }, { l: 'Licensing', h: '/licensing' }, { l: 'Data Products', h: '/advertising-data' }, { l: 'Why VozIt!', h: '#why-vozit' }, { l: 'About', h: '#about' }, { l: 'Contact', h: '/contact' }, { l: 'Terms', h: '/terms' }, { l: 'Privacy', h: '/privacy' }, { l: 'DMCA / Copyright', h: '/policies/dmca' }, { l: 'Cookies', h: '/policies/cookies' }, { l: 'Safety', h: '/policies/safety' }, { l: 'All Policies', h: '/policies' }].map(t => (
               <a key={t.l} href={t.h} style={{ color: '#999', fontSize: 12 }}>{t.l}</a>
             ))}
           </div>
