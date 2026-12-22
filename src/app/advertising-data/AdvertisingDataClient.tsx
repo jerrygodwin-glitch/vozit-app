@@ -38,7 +38,7 @@ const PRODUCTS = [
   },
   {
     name: 'AI & Robotics Training Data',
-    price: '$2,000–$20,000 per dataset license',
+    price: 'Pricing available upon request',
     desc: 'Real-world device motion and sensor episodes — accelerometer, gyroscope, GPS path, orientation — for training robot navigation policies, autonomous-vehicle sensor-fusion models, and physical AI world-models.',
     buyers: 'Robotics companies, autonomous vehicle makers, AI/ML research labs',
   },
