@@ -14,25 +14,25 @@ const BUYER_OPTIONS = [
 const PRODUCTS = [
   {
     name: 'Foot Traffic Index',
-    price: '$200–$2,000/mo per metro',
+    price: 'Pricing available upon request',
     desc: 'Relative daily foot-traffic activity, time-of-day and day-of-week patterns, by metro. Subscription feed via API or S3 drop.',
     buyers: 'Hedge funds, real estate, retail chains',
   },
   {
     name: 'Visit Pattern Report',
-    price: '$500–$5,000 per report',
+    price: 'Pricing available upon request',
     desc: 'Dwell-time indicators, peak-hour analysis, and co-visitation patterns for a commercial zone or point of interest.',
     buyers: 'Retail, real estate, tourism boards',
   },
   {
     name: 'Verified Audience Segment',
-    price: '$0.50–$2.00 CPM equivalent',
+    price: 'Pricing available upon request',
     desc: 'Aggregated behavioral segments (e.g. weekday commuters, weekend leisure visitors) built from movement-pattern rules — never individual device traces.',
     buyers: 'Advertising platforms, brands, agencies',
   },
   {
     name: 'Event Impact Analysis',
-    price: '$1,000–$10,000 per event',
+    price: 'Pricing available upon request',
     desc: 'Before/during/after mobility impact around a real-world event (protest, festival, disaster, sports event) covered by independently verified reporters.',
     buyers: 'Tourism boards, event organizers, insurance, government',
   },
