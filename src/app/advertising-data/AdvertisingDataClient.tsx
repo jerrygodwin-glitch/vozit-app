@@ -36,6 +36,12 @@ const PRODUCTS = [
     desc: 'Before/during/after mobility impact around a real-world event (protest, festival, disaster, sports event) covered by independently verified reporters.',
     buyers: 'Tourism boards, event organizers, insurance, government',
   },
+  {
+    name: 'AI & Robotics Training Data',
+    price: '$2,000–$20,000 per dataset license',
+    desc: 'Real-world device motion and sensor episodes — accelerometer, gyroscope, GPS path, orientation — for training robot navigation policies, autonomous-vehicle sensor-fusion models, and physical AI world-models.',
+    buyers: 'Robotics companies, autonomous vehicle makers, AI/ML research labs',
+  },
 ]
 
 const VERIFICATION_BULLETS = [
