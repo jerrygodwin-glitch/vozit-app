@@ -40,7 +40,7 @@ const PRODUCTS = [
 
 const VERIFICATION_BULLETS = [
   'Every data point explicitly consented by the person who captured it',
-  'GroundStamp verified — 10-check authenticity pipeline',
+  'AI authenticity scan — every submission checked for deepfakes, AI-generated content, and metadata tampering',
   'C2PA provenance — cryptographic proof of origin',
   "Not scraped from an app's background location access. Captured during intentional eyewitness reporting.",
 ]
@@ -112,7 +112,7 @@ export default function AdvertisingDataClient() {
       <div style={S.hero}>
         <h1 style={S.heroH1}>Verified Location Intelligence — The Only Consent-Proven Ground Truth Data</h1>
         <p style={S.heroP}>
-          Licensed from VozIt's network of GroundStamp-verified citizen journalists. Built for the post-consent era,
+          Licensed from VozIt's network of AI-moderated, provenance-tracked citizen journalists. Built for the post-consent era,
           while most of the $31B location-intelligence market still runs on background-SDK data buyers can't fully verify.
         </p>
       </div>
