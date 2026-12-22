@@ -136,6 +136,9 @@ export default function AdvertisingDataClient() {
         </div>
 
         <h2 style={S.h2}>Data Products</h2>
+        <p style={{ fontSize: 13, color: '#777', marginTop: -8, marginBottom: 16, lineHeight: 1.6 }}>
+          All pricing is negotiated directly with buyers and available upon request — these are wholesale data products built from a minimum of 50+ reporters' contributions, not single-video transactions. Ground Truth Dividend earnings are split proportionally across every reporter who contributed to a given product. See your Earnings page for your actual dividend rate.
+        </p>
         <div style={{ ...S.productsGrid, marginBottom: 32 }}>
           {PRODUCTS.map((p) => (
             <div key={p.name} className="card card-lg">
