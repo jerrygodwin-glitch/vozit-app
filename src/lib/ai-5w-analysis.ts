@@ -15,6 +15,12 @@
 // ══════════════════════════════════════════════════════════════
 
 export interface FiveWs {
+  // Not one of the "5": the mobile app also lets the reporter tap-accept an
+  // AI-suggested headline, same as every other field here (see conversation
+  // with Jerry 2026-12-24) -- kept inside this same record so it rides along
+  // on every FIELDS-style loop below for free, rather than threaded through
+  // as a separate parallel set of suggested/confidence/source values.
+  headline: string
   who: string
   what: string
   where_text: string
@@ -208,8 +214,13 @@ English by default — a Ukrainian reporter's own words should come back in Ukra
 reporter's in Spanish. If no reporter-language signal exists at all (e.g. GPS/timestamp only),
 default to English.
 
+Also suggest a short, newsy, factual headline (not clickbait) summarizing the event — one that could
+replace the reporter's own typed title if it's an improvement. Judge it on its own merits; the
+reporter's typed title is one input signal, not a ceiling.
+
 Respond ONLY with valid JSON in this exact format, no other text:
 {
+  "headline": "...",
   "who": "...",
   "what": "...",
   "where_text": "...",
@@ -217,7 +228,7 @@ Respond ONLY with valid JSON in this exact format, no other text:
   "why": "...",
   "summary": "One-line summary for social media feed",
   "tags": ["tag1", "tag2", "tag3"],
-  "confidence": {"who": 0.0-1.0, "what": 0.0-1.0, "where_text": 0.0-1.0, "when_happened": 0.0-1.0, "why": 0.0-1.0},
+  "confidence": {"headline": 0.0-1.0, "who": 0.0-1.0, "what": 0.0-1.0, "where_text": 0.0-1.0, "when_happened": 0.0-1.0, "why": 0.0-1.0},
   "language": "ISO 639-1 code of the language used above, e.g. en, uk, es"
 }`,
         messages: [{ role: 'user', content: `Analyze this citizen journalist report and generate the 5Ws:\n\n${contextParts}` }],
@@ -236,14 +247,16 @@ Respond ONLY with valid JSON in this exact format, no other text:
 
     return {
       suggested: {
+        headline: parsed.headline || input.title,
         who: parsed.who || input.reporterWho || '',
         what: parsed.what || input.reporterWhat || input.title,
         where_text: parsed.where_text || input.reporterWhere || location,
         when_happened: parsed.when_happened || input.reporterWhen || input.capturedAt,
         why: parsed.why || input.reporterWhy || '',
       },
-      confidence: parsed.confidence || { who: 0.5, what: 0.7, where_text: 0.8, when_happened: 0.9, why: 0.3 },
+      confidence: parsed.confidence || { headline: 0.5, who: 0.5, what: 0.7, where_text: 0.8, when_happened: 0.9, why: 0.3 },
       sources: {
+        headline: parsed.headline && parsed.headline !== input.title ? 'ai_analysis' : 'title',
         who: input.reporterWho ? 'reporter' : transcript ? 'transcript' : 'ai_inference',
         what: input.reporterWhat ? 'reporter' : 'ai_analysis',
         where_text: input.reporterWhere ? 'reporter' : input.gps ? 'gps' : 'ai_inference',
@@ -263,6 +276,10 @@ Respond ONLY with valid JSON in this exact format, no other text:
 function buildFallback5Ws(input: AnalysisInput, location: string, transcript: string): AnalysisResult {
   return {
     suggested: {
+      // No AI call in this path (no ANTHROPIC_API_KEY) -- nothing here can
+      // write a better headline than the reporter's own, so it just echoes
+      // theirs back rather than claiming a suggestion that isn't one.
+      headline: input.title,
       who: input.reporterWho || '',
       what: input.reporterWhat || input.title,
       where_text: input.reporterWhere || location || '',
@@ -276,6 +293,7 @@ function buildFallback5Ws(input: AnalysisInput, location: string, transcript: st
       why: input.reporterWhy || '',
     },
     confidence: {
+      headline: input.title ? 0.9 : 0.1,
       who: input.reporterWho ? 0.9 : 0.1,
       what: input.reporterWhat ? 0.9 : 0.5,
       where_text: location ? 0.85 : input.reporterWhere ? 0.9 : 0.1,
@@ -283,6 +301,7 @@ function buildFallback5Ws(input: AnalysisInput, location: string, transcript: st
       why: input.reporterWhy ? 0.9 : 0.1,
     },
     sources: {
+      headline: input.title ? 'title' : 'none',
       who: input.reporterWho ? 'reporter' : 'none',
       what: input.reporterWhat ? 'reporter' : 'title',
       where_text: input.gps ? 'gps' : input.reporterWhere ? 'reporter' : 'none',

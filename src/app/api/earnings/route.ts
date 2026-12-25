@@ -12,14 +12,14 @@ export async function GET(req: NextRequest) {
   const to = searchParams.get('to')
 
   try {
-    let earningsQuery = supabase.from('earnings').select('id, amount, source, created_at').eq('user_id', user.id)
+    let earningsQuery = supabase.from('earnings').select('id, amount, source, report_id, created_at').eq('user_id', user.id)
     if (from) earningsQuery = earningsQuery.gte('created_at', from)
     if (to) earningsQuery = earningsQuery.lte('created_at', to)
     const { data: earningsRows, error: earningsError } = await earningsQuery
     if (earningsError) throw earningsError
 
     const entries = (earningsRows || [])
-      .map(e => ({ id: e.id, amount: Number(e.amount), source: e.source, created_at: e.created_at }))
+      .map(e => ({ id: e.id, amount: Number(e.amount), source: e.source, report_id: e.report_id ?? null, created_at: e.created_at }))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
     const bySource: Record<string, number> = { ad_revenue: 0, licensing: 0, tip: 0, assignment_fee: 0, task_reward: 0, ground_truth_dividend: 0, other: 0 }

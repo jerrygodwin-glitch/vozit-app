@@ -1,14 +1,17 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerClient } from '@/lib/supabase-server'
-import { cookies } from 'next/headers'
+import { getAuthedUser } from '@/lib/supabase-server'
 import { generate5Ws, storeAnalysis, type AnalysisInput } from '@/lib/ai-5w-analysis'
 
 // POST — trigger AI analysis for a report
 export async function POST(req: NextRequest) {
   try {
-    const supabase = createServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    // getAuthedUser (not createServerClient() + cookie-only getUser()) so
+    // this works from the mobile app too -- mobile has no cookies and sends
+    // Authorization: Bearer <token> instead, same as /api/earnings and
+    // /api/payouts already do. The website's own cookie-based session still
+    // resolves through the same helper, so this is a no-op for it.
+    const { user, supabase } = await getAuthedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const body = await req.json()
@@ -65,8 +68,7 @@ export async function POST(req: NextRequest) {
 // GET — fetch existing AI analysis for a report
 export async function GET(req: NextRequest) {
   try {
-    const supabase = createServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const { user, supabase } = await getAuthedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const url = new URL(req.url)
