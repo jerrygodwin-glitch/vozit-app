@@ -59,6 +59,16 @@ const PRODUCT_LABELS: Record<GtdProductType, string> = {
   verified_location_intelligence: 'Verified Location Intelligence',
 }
 
+// Priority note (2026-12-30, Jerry's call, mirrored from the Deno packaging
+// engine's file header): geo_telemetry_bundle / event_telemetry /
+// weather_ground_truth / environmental_ground_truth are the real,
+// differentiated line to lean into for marketplace listing effort.
+// pedestrian_mobility_dataset / alternative_data_feed /
+// verified_location_intelligence still generate real listing copy (real,
+// separately-given advertising_consent exists for them), but are
+// deliberately lower priority -- VozIt can't compete on ambient-location
+// panel scale there, and they carry the most regulatory/reputational risk
+// for the least differentiation.
 const TARGET_BUYER_CATEGORY_IDS: Record<GtdProductType, string[]> = {
   geo_telemetry_bundle: ['osint', 'insurance', 'legal', 'government_ngo'],
   weather_ground_truth: ['weather_climate', 'insurance', 'academic', 'government_ngo'],
@@ -72,10 +82,16 @@ const TARGET_BUYER_CATEGORY_IDS: Record<GtdProductType, string[]> = {
   verified_location_intelligence: ['advertising', 'retail_cpg', 'tourism'],
 }
 
+// 2026-12-30: dropped the GroundStamp/C2PA claims -- GroundStamp is a
+// separate, not-yet-built video-verification product and nothing in this
+// pipeline runs a C2PA provenance chain today. Eligibility here is real
+// consent + published status only (see supabase/functions/package-data-
+// products/index.ts's file header). Don't re-add those claims unless a
+// real verification step actually exists.
 export const VERIFICATION_BULLETS = [
-  'Consent-verified: Every data point from reporters who explicitly opted in',
-  'GroundStamp authenticated: 10-check verification pipeline confirms data authenticity',
-  'C2PA provenance chain: Cryptographic proof of data origin and integrity',
+  'Consent-verified: Every data point is from a reporter who gave a separate, specific consent at upload time',
+  'Device-captured: Readings come from live, in-app recording sessions, not inferred background tracking',
+  'Revocable: A reporter revoking consent removes their data from future products',
   'Not scraped from apps — captured during intentional eyewitness reporting',
 ]
 
@@ -113,7 +129,7 @@ const DATA_DICTIONARY: Record<GtdProductType, DictField[]> = {
   ],
   verified_location_intelligence: [
     { field: 'poi_area_id', type: 'string', description: '~1.1km coordinate-grid cell id. Not a named venue -- no third-party points-of-interest dataset is integrated.' },
-    { field: 'visit_count', type: 'integer', description: 'Number of consented, GroundStamp-verified recordings in this area/week.' },
+    { field: 'visit_count', type: 'integer', description: 'Number of consented recordings in this area/week.' },
     { field: 'time_of_day_distribution', type: 'integer[24]', description: 'Recording count by UTC hour-of-day, index 0-23.' },
     { field: 'avg_recording_duration_seconds', type: 'number | null', description: 'Average length of the underlying video recordings -- a proxy for engagement at the location, not a tracked continuous dwell time.' },
     { field: 'sources[].source_hash / report_timestamp_utc / category / activity', type: 'see common fields', description: 'Same meaning as in the other product types, GPS fields omitted here.' },

@@ -6,16 +6,20 @@ import { type AdRecord, loadSensitiveExclusions, findSensitiveMatch, eventGridId
 // asks for this to be "ON-DEMAND -- triggered when a cluster of 10+
 // verified reports appears in the same geographic area within 24 hours."
 // Built as a frequent poll (every 15 minutes, see the cron migration)
-// rather than a synchronous database trigger firing on report
-// verification -- a trigger that calls out over HTTP (pg_net) from inside
-// the same transaction that flips groundstamp_verified_at risks blocking
-// or failing the verification write itself if the HTTP call is slow or
-// errors. Polling every 15 minutes is still fully automated (no human
-// step) and detects a real event within 15 minutes of the 10th qualifying
-// report, which is "on-demand" enough for a data product, not a live feed.
+// rather than a synchronous database trigger, so it stays fully automated
+// (no human step) while detecting a real event within 15 minutes of the
+// 10th qualifying report -- "on-demand" enough for a data product, not a
+// live feed.
+//
+// Eligibility (2026-12-30): "verified" here means reports.status =
+// 'published', not reports.groundstamp_verified_at -- GroundStamp is a
+// separate, not-yet-built video-verification product, and nothing writes
+// to that column today, so gating cluster detection on it meant this
+// function could never detect a single event. See the matching note in
+// package-data-products/index.ts.
 //
 // Two different thresholds are used deliberately:
-//   - 10+ VERIFIED reports (any consent status) in the same ~11km area
+//   - 10+ published reports (any consent status) in the same ~11km area
 //     within 24h is what makes this an "event" worth analyzing at all --
 //     this is just detecting that something newsworthy happened, using
 //     each report's own public location (reports.location_lat/lng), not
@@ -91,17 +95,17 @@ Deno.serve(async (req: Request) => {
 
   try {
     const since = new Date(Date.now() - CLUSTER_DETECTION_WINDOW_HOURS * 3600000).toISOString();
-    const { data: recentVerified, error: repErr } = await supabase
+    const { data: recentPublished, error: repErr } = await supabase
       .from("reports")
       .select("id, category, created_at, location_lat, location_lng")
-      .not("groundstamp_verified_at", "is", null)
+      .eq("status", "published")
       .not("location_lat", "is", null)
       .not("location_lng", "is", null)
-      .gte("groundstamp_verified_at", since);
+      .gte("created_at", since);
     if (repErr) throw repErr;
 
-    const clusters = new Map<string, typeof recentVerified>();
-    for (const r of recentVerified ?? []) {
+    const clusters = new Map<string, typeof recentPublished>();
+    for (const r of recentPublished ?? []) {
       const grid = eventGridId(Number(r.location_lat), Number(r.location_lng));
       if (!clusters.has(grid)) clusters.set(grid, []);
       (clusters.get(grid) as any[]).push(r);
@@ -149,7 +153,6 @@ Deno.serve(async (req: Request) => {
         .from("reports")
         .select("id, created_at, duration_seconds")
         .eq("status", "published")
-        .not("groundstamp_verified_at", "is", null)
         .gte("created_at", beforeWindowStart.toISOString())
         .lte("created_at", afterWindowEnd.toISOString());
       if (wrErr) {
@@ -231,7 +234,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           product_type: "event_impact_analysis",
           title: `${label}: ${grid}, ${eventStart.toISOString().slice(0, 10)}`,
-          description: `Before/during/after mobility impact analysis for a real-world event covered by ${members.length} independently verified VozIt reports in the same area within 24 hours. Built from ${uniqueUsers.size} consent-verified, GroundStamp-verified contributors who explicitly opted in to advertising-tier sharing.`,
+          description: `Before/during/after mobility impact analysis for a real-world event covered by ${members.length} published VozIt reports in the same area within 24 hours. Built from ${uniqueUsers.size} consent-verified contributors who explicitly opted in to advertising-tier sharing.`,
           region: grid,
           time_range_start: eventStart.toISOString(),
           time_range_end: eventEnd.toISOString(),

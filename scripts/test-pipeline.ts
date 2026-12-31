@@ -108,7 +108,6 @@ async function main() {
           location_lng: -74.006,
           category: "environment",
           status: "published",
-          groundstamp_verified_at: nowIso,
         })
         .select("id")
         .single();

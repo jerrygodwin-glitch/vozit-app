@@ -25,6 +25,13 @@ import {
 // coarsening pass before anything is packaged -- see
 // ../_shared/advertising-coarsen.ts for the exact rules.
 //
+// Eligibility (2026-12-30): published reports + real, non-revoked
+// advertising_consent, full stop -- deliberately not gated on
+// reports.groundstamp_verified_at (GroundStamp is a separate, not-yet-built
+// video-verification product; nothing writes to that column today, so
+// gating on it here would mean this function always produces zero
+// products). See the matching note in package-data-products/index.ts.
+//
 // Builds 3 of the 4 advertising product types here (foot_traffic_index,
 // visit_pattern_report, verified_audience_segment). The 4th,
 // event_impact_analysis, is deliberately a separate function
@@ -128,13 +135,12 @@ Deno.serve(async (req: Request) => {
   const errors: string[] = [];
 
   try {
-    const { data: verifiedReports, error: repErr } = await supabase
+    const { data: publishedReports, error: repErr } = await supabase
       .from("reports")
       .select("id, created_at, duration_seconds")
-      .eq("status", "published")
-      .not("groundstamp_verified_at", "is", null);
+      .eq("status", "published");
     if (repErr) throw repErr;
-    const reportMeta = new Map((verifiedReports ?? []).map((r: any) => [r.id, r]));
+    const reportMeta = new Map((publishedReports ?? []).map((r: any) => [r.id, r]));
 
     const { data: packages, error: pkgErr } = await supabase
       .from("telemetry_packages")
@@ -261,7 +267,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           product_type: "foot_traffic_index",
           title: `Foot Traffic Index: ${region}, week of ${weekStartStr}`,
-          description: `Aggregated, relative foot-traffic activity index for ${region} -- derived from ${members.length} consented, GroundStamp-verified citizen recordings. Not scraped from an app's background location access; every contributor explicitly opted in to advertising-tier sharing.`,
+          description: `Aggregated, relative foot-traffic activity index for ${region} -- derived from ${members.length} consented citizen recordings. Not scraped from an app's background location access; every contributor explicitly opted in to advertising-tier sharing.`,
           region,
           time_range_start: weekStart.toISOString(),
           time_range_end: weekEnd.toISOString(),
@@ -326,7 +332,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           product_type: "visit_pattern_report",
           title: `Visit Pattern Report: ${gridId}, week of ${weekStartStr}`,
-          description: `Aggregated visit patterns, dwell indicators, and peak-hour analysis for a ~1.1km area -- derived from ${members.length} consented, GroundStamp-verified recordings. Every contributor explicitly opted in to advertising-tier sharing.`,
+          description: `Aggregated visit patterns, dwell indicators, and peak-hour analysis for a ~1.1km area -- derived from ${members.length} consented recordings. Every contributor explicitly opted in to advertising-tier sharing.`,
           region: gridId,
           time_range_start: weekStart.toISOString(),
           time_range_end: weekEnd.toISOString(),

@@ -5,13 +5,24 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 //
 // Runs daily via pg_cron + pg_net (see migration add_ground_truth_dividend_packaging_pipeline
 // and the cron job created alongside this function), and can also be invoked
-// on demand with the same shared-secret header. It is intentionally
-// self-gating rather than faked: the eligibility query below only ever
-// selects reports where `groundstamp_verified_at` is set, which nothing
-// writes to yet (GroundStamp verification isn't wired up -- see
-// supabase/functions/verify-report/index.ts). Until that lands, this
-// function runs for real on schedule and correctly produces zero products,
-// rather than mocking verification to produce fake output.
+// on demand with the same shared-secret header.
+//
+// Eligibility (2026-12-30): published reports with real, non-revoked
+// telemetry consent (telemetry_consent.general_consent / advertising_consent
+// -- see mobile/src/screens/UploadScreen.tsx's dual opt-in toggles), full
+// stop. This does NOT depend on reports.groundstamp_verified_at. GroundStamp
+// is a separate, not-yet-built video-verification product (its own future
+// site, not a VozIt feature); it may eventually become a trust signal
+// VozIt's own videos use too, but gating this marketplace on a column
+// nothing writes to today would mean this function always produces zero
+// products. general_consent gates the broader sensor/AI-training-style
+// products below; advertising_consent is a separate, independently-given
+// opt-in that specifically gates the three location-intelligence/ad-style
+// products -- see ADVERTISING_GATED_TYPES. A report with neither consent
+// given is never eligible for anything. (If/when GroundStamp verification
+// becomes real, and especially for any video tied to an active legal case,
+// add an explicit exclusion here rather than reusing this as a positive
+// gate -- see project memory on the telemetry consent model.)
 //
 // Auth: this is a machine-to-machine endpoint (cron, not a user), so it's
 // deployed with verify_jwt=false and checks its own shared secret instead --
@@ -26,6 +37,21 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 // (grouped by a finer POI-grid key instead of the metro-level region) and
 // alternative_data_feed's *national* edition (not region-bucketed at all),
 // both handled in their own blocks below the main loop.
+//
+// Product priority (2026-12-30, Jerry's call): geo_telemetry_bundle,
+// event_telemetry, weather_ground_truth, and environmental_ground_truth are
+// the real, differentiated line here -- verified single-event ground-truth
+// data that incumbent ambient-location-panel vendors (hundreds of millions
+// of devices) can't produce at VozIt's scale anyway. The three
+// advertising_consent-gated products (pedestrian_mobility_dataset,
+// alternative_data_feed, verified_location_intelligence) are kept running
+// -- real, separately-given consent exists for them, so they aren't
+// disabled -- but are deliberately lower priority for actual listing effort:
+// VozIt can't compete on panel scale there, and they carry the most
+// regulatory/reputational risk for the least differentiation. PRODUCT_TYPES
+// below is ordered to reflect that priority for whoever queues
+// manual_listing_tasks or builds future listing automation; it is not a
+// kill switch.
 
 const MIN_REPORTS_PER_PRODUCT = 10;
 
@@ -41,19 +67,36 @@ function minReportsFor(productType: string): number {
 }
 const MIN_REPORTS_FOR_NATIONAL_FEED = 50;
 
+// Listed highest-priority first -- see the file header's "Product priority"
+// note. geo_telemetry_bundle/event_telemetry/weather_ground_truth/
+// environmental_ground_truth are the differentiated, event-verification
+// line; the rest (including the 3 advertising_consent-gated ones) still run
+// for real, just lower-priority for listing effort.
 const PRODUCT_TYPES = [
   "geo_telemetry_bundle",
+  "event_telemetry",
   "weather_ground_truth",
+  "environmental_ground_truth",
   "motion_analytics",
   "urban_activity",
-  "event_telemetry",
   "physical_ai_sensor_bundle",
   "pedestrian_mobility_dataset",
-  "environmental_ground_truth",
   "alternative_data_feed",
   "verified_location_intelligence",
 ] as const;
 type ProductType = (typeof PRODUCT_TYPES)[number];
+
+// These 3 require telemetry_consent.advertising_consent specifically (the
+// second, independent opt-in toggle in mobile/src/screens/UploadScreen.tsx
+// -- "advertising, retail, real estate"), not just general_consent. A
+// reporter can give general_consent without advertising_consent, which
+// keeps their data out of these 3 location-intelligence/ad-style products
+// while still allowing the sensor/AI-training/event-verification ones.
+const ADVERTISING_GATED_TYPES = new Set<ProductType>([
+  "pedestrian_mobility_dataset",
+  "alternative_data_feed",
+  "verified_location_intelligence",
+]);
 
 const PRODUCT_LABELS: Record<ProductType, string> = {
   geo_telemetry_bundle: "Ground Truth Telemetry",
@@ -216,9 +259,9 @@ function describeProduct(productType: ProductType, region: string, start: Date, 
   const regionDisplay = productType === "verified_location_intelligence" ? poiAreaLabel(region) : region;
   const title = `${label}: ${regionDisplay}, ${monthYear}`;
   const verification =
-    "Every reading is GroundStamp-verified (10-check authenticity pipeline) and carries a C2PA provenance chain -- not scraped from an app's background location access, captured during intentional, consented eyewitness reporting.";
+    "Every reading comes from a specific, consented recording captured live through the VozIt app during intentional eyewitness reporting -- not inferred from an app's passive background location access.";
   const descriptions: Record<ProductType, string> = {
-    geo_telemetry_bundle: `Anonymized GPS paths, altitude, and motion data aggregated from ${reportCount} consented, GroundStamp-verified citizen-reporter recordings in ${region} during the week of ${start.toISOString().slice(0, 10)}.`,
+    geo_telemetry_bundle: `Anonymized GPS paths, altitude, and motion data aggregated from ${reportCount} consented citizen-reporter recordings in ${region} during the week of ${start.toISOString().slice(0, 10)}.`,
     weather_ground_truth: `Ground-level barometric pressure and altitude readings aggregated from ${reportCount} consented recordings in ${region}, for weather model validation.`,
     motion_analytics: `Device motion (acceleration, angular velocity) and coarse activity classification aggregated from ${reportCount} consented recordings in ${region}.`,
     urban_activity: `Anonymized report density and time-of-day activity patterns across ${reportCount} citizen reports in ${region}.`,
@@ -227,7 +270,7 @@ function describeProduct(productType: ProductType, region: string, start: Date, 
     pedestrian_mobility_dataset: `Anonymized pedestrian movement paths, speed, and dwell indicators aggregated from ${reportCount} consented recordings in ${region}, delivered as GeoJSON with derived mobility metrics. ${verification}`,
     environmental_ground_truth: `Barometric pressure, altitude, and GPS readings from ${reportCount} consented recordings in ${region}, correlated with each report's event category -- including ground-level pressure during storms, floods, and other weather events, valuable for insurance claims validation and climate model training. ${verification}`,
     alternative_data_feed: `Daily aggregated mobility and activity index for ${region}, derived from consented citizen reporting -- no raw GPS paths, trend data only. Subscription feed. ${verification}`,
-    verified_location_intelligence: `Anonymized visit patterns and dwell indicators near ${regionDisplay}, aggregated from ${reportCount} consented, GroundStamp-verified recordings. Unlike typical bid-stream location data -- where only roughly one-third of records pass basic accuracy standards -- every data point here is consent-confirmed and authenticity-verified. ${verification}`,
+    verified_location_intelligence: `Anonymized visit patterns and dwell indicators near ${regionDisplay}, aggregated from ${reportCount} consented recordings. Unlike typical bid-stream location data -- where only roughly one-third of records pass basic accuracy standards -- every data point here is consent-confirmed, from a real device-captured recording. ${verification}`,
   };
   return { title, description: descriptions[productType] };
 }
@@ -268,6 +311,8 @@ type Candidate = {
   createdAt: string;
   durationSeconds: number | null;
   anonymizedPath: string;
+  generalConsent: boolean;
+  advertisingConsent: boolean;
   anonymized?: any;
 };
 
@@ -328,17 +373,16 @@ Deno.serve(async (req: Request) => {
   const errors: string[] = [];
 
   try {
-    // Eligibility: published + GroundStamp-verified reports only. Nothing
-    // sets groundstamp_verified_at today, so this is the real gate, not a
-    // placeholder -- see the file header.
-    const { data: verifiedReports, error: repErr } = await supabase
+    // Eligibility: published reports with real telemetry + real,
+    // non-revoked consent. See the file header -- deliberately not gated
+    // on reports.groundstamp_verified_at.
+    const { data: publishedReports, error: repErr } = await supabase
       .from("reports")
       .select("id, category, created_at, duration_seconds")
-      .eq("status", "published")
-      .not("groundstamp_verified_at", "is", null);
+      .eq("status", "published");
     if (repErr) throw repErr;
 
-    const reportMeta = new Map((verifiedReports ?? []).map((r: any) => [r.id, r]));
+    const reportMeta = new Map((publishedReports ?? []).map((r: any) => [r.id, r]));
 
     const { data: packages, error: pkgErr } = await supabase
       .from("telemetry_packages")
@@ -347,28 +391,43 @@ Deno.serve(async (req: Request) => {
 
     const { data: consents, error: consentErr } = await supabase
       .from("telemetry_consent")
-      .select("report_id, revoked_at");
+      .select("report_id, revoked_at, general_consent, advertising_consent");
     if (consentErr) throw consentErr;
-    const nonRevokedReportIds = new Set((consents ?? []).filter((c: any) => !c.revoked_at).map((c: any) => c.report_id));
+    // Keyed by report, not user -- consent is given per recording (see
+    // mobile/src/screens/UploadScreen.tsx), not as an account-wide default.
+    const consentByReport = new Map<string, { general: boolean; advertising: boolean }>();
+    for (const c of consents ?? []) {
+      if (c.revoked_at) continue; // revoked -- treat as no consent at all, not a partial one
+      consentByReport.set(c.report_id, {
+        general: !!c.general_consent,
+        advertising: !!c.advertising_consent,
+      });
+    }
 
     const { data: already, error: alreadyErr } = await supabase.from("data_product_reports").select("report_id");
     if (alreadyErr) throw alreadyErr;
     const alreadyIncluded = new Set((already ?? []).map((r: any) => r.report_id));
 
     const eligible: Candidate[] = (packages ?? [])
-      .filter(
-        (p: any) =>
-          reportMeta.has(p.report_id) && nonRevokedReportIds.has(p.report_id) && !alreadyIncluded.has(p.report_id)
-      )
-      .map((p: any) => ({
-        reportId: p.report_id,
-        userId: p.user_id,
-        readingCount: p.reading_count ?? 0,
-        category: reportMeta.get(p.report_id)?.category ?? null,
-        createdAt: reportMeta.get(p.report_id)?.created_at,
-        durationSeconds: reportMeta.get(p.report_id)?.duration_seconds ?? null,
-        anonymizedPath: p.anonymized_storage_path,
-      }));
+      .filter((p: any) => {
+        if (!reportMeta.has(p.report_id) || alreadyIncluded.has(p.report_id)) return false;
+        const consent = consentByReport.get(p.report_id);
+        return !!consent && (consent.general || consent.advertising); // at least one real, non-revoked consent
+      })
+      .map((p: any) => {
+        const consent = consentByReport.get(p.report_id)!;
+        return {
+          reportId: p.report_id,
+          userId: p.user_id,
+          readingCount: p.reading_count ?? 0,
+          category: reportMeta.get(p.report_id)?.category ?? null,
+          createdAt: reportMeta.get(p.report_id)?.created_at,
+          durationSeconds: reportMeta.get(p.report_id)?.duration_seconds ?? null,
+          anonymizedPath: p.anonymized_storage_path,
+          generalConsent: consent.general,
+          advertisingConsent: consent.advertising,
+        };
+      });
 
     if (eligible.length === 0) {
       await logPipeline(supabase, "success", { eligible_count: 0 }, 0, null);
@@ -405,6 +464,8 @@ Deno.serve(async (req: Request) => {
       const poiArea = poiAreaId(gps.lat, gps.lng);
       const wk = weekBucket(new Date(c.createdAt));
       for (const pt of PRODUCT_TYPES) {
+        const needsAdvertisingConsent = ADVERTISING_GATED_TYPES.has(pt);
+        if (needsAdvertisingConsent ? !c.advertisingConsent : !c.generalConsent) continue;
         if (pt === "event_telemetry" && (!c.category || c.category === "other")) continue;
         if ((pt === "weather_ground_truth" || pt === "environmental_ground_truth") && !c.anonymized?.environmental?.pressure_range) continue;
         if (pt === "physical_ai_sensor_bundle" && !c.anonymized?.environmental?.motion_summary) continue;
@@ -520,7 +581,7 @@ Deno.serve(async (req: Request) => {
           metadata: {
             collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
             anonymization: "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
-            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            consent: "All data is from reporters who gave a separate, specific consent at upload time; revoking consent removes that reporter's data from future products.",
             license: "See marketplace listing terms",
             note: "'Common routes' are per-report path samples, not route-clustered -- no route-matching service is integrated.",
           },
@@ -549,8 +610,8 @@ Deno.serve(async (req: Request) => {
           metadata: {
             collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
             anonymization: "GPS rounded to 3 decimal places (~110m); user IDs hashed; no PII included",
-            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
-            verification: "Every data point is GroundStamp-verified and consent-confirmed, unlike typical bid-stream location data.",
+            consent: "All data is from reporters who gave a separate, specific consent at upload time; revoking consent removes that reporter's data from future products.",
+            verification: "Every data point is consent-confirmed and comes from a real, device-captured recording -- not inferred background tracking -- unlike typical bid-stream location data.",
             license: "See marketplace listing terms",
           },
         };
@@ -571,7 +632,7 @@ Deno.serve(async (req: Request) => {
             collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
             anonymization:
               "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
-            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            consent: "All data is from reporters who gave a separate, specific consent at upload time; revoking consent removes that reporter's data from future products.",
             license: "See marketplace listing terms",
           },
         };
@@ -624,7 +685,9 @@ Deno.serve(async (req: Request) => {
     // since there's no real country-boundary logic anywhere in this
     // schema (location_lat/lng carry no country code) -- labeled "Global"
     // rather than overclaiming a specific country's coverage.
-    const nationalCandidates = loaded.filter((c) => c.anonymized?.environmental?.initial_gps && !alreadyIncludedInGroups(c, groups));
+    const nationalCandidates = loaded.filter(
+      (c) => c.anonymized?.environmental?.initial_gps && c.advertisingConsent && !alreadyIncludedInGroups(c, groups)
+    );
     if (nationalCandidates.length >= MIN_REPORTS_FOR_NATIONAL_FEED) {
       const times = nationalCandidates.map((c) => new Date(c.createdAt).getTime());
       const rangeStart = new Date(Math.min(...times));
@@ -727,7 +790,7 @@ function buildAltFeedContent(members: Candidate[], region: string, scope: "metro
     metadata: {
       collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
       note: "Aggregated daily index only -- no individual GPS traces are included in this feed.",
-      consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+      consent: "All data is from reporters who gave a separate, specific advertising/retail-use consent at upload time; revoking consent removes that reporter's data from future feeds.",
       license: "See marketplace listing terms -- subscription product, billed monthly.",
       billing: "Pricing is set here (metro $500/mo, national $2,000/mo); actual recurring invoicing/delivery (API or S3 drop) to a buyer is not wired up yet -- no B2B subscription billing exists in this codebase today, only Stripe Connect for reporter payouts.",
     },

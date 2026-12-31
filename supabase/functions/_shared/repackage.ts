@@ -313,7 +313,7 @@ export async function repackageAfterRevocation(
               .map(([date, v]) => ({ date, report_count: v.reportCount, data_point_count: v.dataPoints })),
             metadata: {
               note: `Repackaged ${new Date().toISOString().slice(0, 10)} after a contributor revoked consent; ${revokedReportIds.size} report(s) removed from the original feed. No individual GPS traces are included in this feed.`,
-              consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+              consent: "All data is from reporters who gave a separate, specific advertising/retail-use consent at upload time; revoking consent removes that reporter's data from future feeds.",
               license: "See marketplace listing terms -- subscription product, billed monthly.",
             },
           };
@@ -330,7 +330,7 @@ export async function repackageAfterRevocation(
             collection_method: "VozIt citizen journalism app -- consented capture during eyewitness video recording",
             anonymization:
               "GPS rounded to 3 decimal places (~110m); user IDs hashed; per-second sensor traces dropped entirely, aggregate rollups only; no PII included",
-            consent: "All data from reporters who explicitly opted in to telemetry data sharing, verified via GroundStamp before inclusion",
+            consent: "All data is from reporters who gave a separate, specific consent at upload time; revoking consent removes that reporter's data from future products.",
             license: "See marketplace listing terms",
             note: `Repackaged ${new Date().toISOString().slice(0, 10)} after a contributor revoked consent; ${revokedReportIds.size} report(s) removed from the original product.`,
           },
