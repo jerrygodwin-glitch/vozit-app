@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { loadSensitiveExclusions, findSensitiveMatch } from "../_shared/advertising-coarsen.ts";
 
 // Ground Truth Dividend data-product packaging engine.
 //
@@ -23,6 +24,20 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 // becomes real, and especially for any video tied to an active legal case,
 // add an explicit exclusion here rather than reusing this as a positive
 // gate -- see project memory on the telemetry consent model.)
+//
+// Sensitive-location exclusion (2026-12-31): this file previously had no
+// check at all against sensitive_location_exclusions (hospitals, shelters,
+// places of worship, schools, etc.) -- a bigger gap here than in the
+// advertising-tier pipeline (coarsen-for-advertising, generate-event-
+// impact-analysis), which already had this check, since these products
+// carry each report's actual initial GPS point, not just a coarse grid
+// cell. Now loads the same exclusion table and drops any report whose
+// initial GPS falls within an excluded radius from every product type
+// entirely (not just one point redacted) -- see loadSensitiveExclusions/
+// findSensitiveMatch in ../_shared/advertising-coarsen.ts. The exclusion
+// table itself may still be empty/incomplete (populating it with real
+// sensitive locations is a separate, ongoing data-sourcing task, not a
+// one-time code fix) -- this only ever excludes what's actually listed.
 //
 // Auth: this is a machine-to-machine endpoint (cron, not a user), so it's
 // deployed with verify_jwt=false and checks its own shared secret instead --
@@ -434,6 +449,10 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ ok: true, products_created: 0, message: "no eligible telemetry" });
     }
 
+    const exclusions = await loadSensitiveExclusions(supabase);
+    let excludedBySensitiveLocation = 0;
+    const excludedByCategory: Record<string, number> = {};
+
     // Load each candidate's anonymized rollup (never the raw copy).
     const loaded: Candidate[] = [];
     for (const c of eligible) {
@@ -444,10 +463,20 @@ Deno.serve(async (req: Request) => {
       }
       try {
         c.anonymized = JSON.parse(await blob.text());
-        loaded.push(c);
       } catch (e) {
         errors.push(`parse failed for report ${c.reportId}: ${String((e as Error).message ?? e)}`);
+        continue;
       }
+      const gps = c.anonymized?.environmental?.initial_gps;
+      if (gps) {
+        const match = findSensitiveMatch(gps.lat, gps.lng, exclusions);
+        if (match) {
+          excludedBySensitiveLocation++;
+          excludedByCategory[match.category] = (excludedByCategory[match.category] ?? 0) + 1;
+          continue; // dropped from every product type, not just redacted at this one point
+        }
+      }
+      loaded.push(c);
     }
 
     // Group into bucket x week x product-type buckets. A single report can
@@ -735,7 +764,14 @@ Deno.serve(async (req: Request) => {
     await logPipeline(
       supabase,
       errors.length ? "partial" : "success",
-      { eligible_count: eligible.length, loaded_count: loaded.length, group_count: groups.size, errors },
+      {
+        eligible_count: eligible.length,
+        loaded_count: loaded.length,
+        group_count: groups.size,
+        excluded_by_sensitive_location: excludedBySensitiveLocation,
+        excluded_by_category: excludedByCategory,
+        errors,
+      },
       productsCreated,
       errors.length ? errors.join("; ") : null
     );
