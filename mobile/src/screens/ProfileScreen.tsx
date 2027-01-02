@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -6,7 +6,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProfileStackParamList } from '../navigation/ProfileStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../contexts/AuthContext';
 import { TIERS } from '../lib/tiers';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'ProfileHome'>;
@@ -37,8 +36,6 @@ function formatJoined(iso: string): string {
 }
 
 export default function ProfileScreen({ navigation }: Props) {
-  const { signOut } = useAuth();
-  const scrollRef = useRef<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -84,13 +81,6 @@ export default function ProfileScreen({ navigation }: Props) {
     load();
   }
 
-  function confirmSignOut() {
-    Alert.alert('Sign out?', 'You can sign back in anytime.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
-    ]);
-  }
-
   if (loading || !profile) {
     return (
       <View style={styles.centerWrap}>
@@ -106,14 +96,13 @@ export default function ProfileScreen({ navigation }: Props) {
 
   return (
     <ScrollView
-      ref={scrollRef}
       style={styles.flex}
       contentContainerStyle={styles.scrollContent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.orange} />}
     >
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Profile</Text>
-        <Pressable style={styles.settingsIconButton} onPress={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+        <Pressable style={styles.settingsIconButton} onPress={() => navigation.navigate('Settings')}>
           <Ionicons name="settings-outline" size={22} color={theme.colors.dark} />
         </Pressable>
       </View>
@@ -203,23 +192,6 @@ export default function ProfileScreen({ navigation }: Props) {
           <Ionicons name="card-outline" size={20} color={theme.colors.dark} />
           <Text style={styles.menuRowText}>Payout Settings</Text>
           <Ionicons name="chevron-forward" size={18} color={theme.colors.gray} />
-        </Pressable>
-        <View style={styles.menuDivider} />
-        <Pressable style={styles.menuRow} onPress={() => navigation.navigate('DataPrivacy')}>
-          <Ionicons name="shield-checkmark-outline" size={20} color={theme.colors.dark} />
-          <Text style={styles.menuRowText}>Data & Privacy</Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.gray} />
-        </Pressable>
-        <View style={styles.menuDivider} />
-        <Pressable style={styles.menuRow} onPress={() => navigation.navigate('NotificationSettings')}>
-          <Ionicons name="notifications-outline" size={20} color={theme.colors.dark} />
-          <Text style={styles.menuRowText}>Notification Preferences</Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.gray} />
-        </Pressable>
-        <View style={styles.menuDivider} />
-        <Pressable style={styles.menuRow} onPress={confirmSignOut}>
-          <Ionicons name="log-out-outline" size={20} color="#DC2626" />
-          <Text style={[styles.menuRowText, styles.signOutText]}>Sign Out</Text>
         </Pressable>
       </View>
     </ScrollView>

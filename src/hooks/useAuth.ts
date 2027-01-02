@@ -26,10 +26,20 @@ export function useAuth() {
     return () => subscription.unsubscribe()
   }, [supabase, refreshUser])
 
+  // Supabase's signOut() defaults to { scope: 'global' } — i.e. every
+  // session, not just this browser — which isn't what a plain "Sign out"
+  // button should do. Made explicit here so it's a separate, deliberate
+  // action from signOutEverywhere below, matching the two distinct
+  // Settings items ("Sign out" vs "Log out from every device").
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     setUser(null); router.push('/auth/login'); router.refresh()
   }, [supabase, router])
 
-  return { user, loading, signOut, refreshUser }
+  const signOutEverywhere = useCallback(async () => {
+    await supabase.auth.signOut({ scope: 'global' })
+    setUser(null); router.push('/auth/login'); router.refresh()
+  }, [supabase, router])
+
+  return { user, loading, signOut, signOutEverywhere, refreshUser }
 }

@@ -13,6 +13,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import SplashScreen from './src/screens/SplashScreen';
 import { registerForPushNotifications, attachNotificationResponseListener, clearBadge } from './src/services/NotificationService';
@@ -26,6 +27,7 @@ SplashScreenNative.preventAutoHideAsync().catch(() => {});
 // fonts are loaded AND AuthContext has resolved whether a session exists.
 function Gate({ fontsReady }: { fontsReady: boolean }) {
   const { initializing, session } = useAuth();
+  const { isDark } = useAppTheme();
   const didRegisterPush = useRef(false);
   useOfflineUploadPrompt();
 
@@ -58,7 +60,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
   return (
     <>
       <RootNavigator />
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
     </>
   );
 }
@@ -80,9 +82,11 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AuthProvider>
-          <Gate fontsReady={fontsReady} />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <Gate fontsReady={fontsReady} />
+          </AuthProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

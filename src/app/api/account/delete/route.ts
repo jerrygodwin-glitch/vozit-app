@@ -1,15 +1,19 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthedUser } from '@/lib/supabase-server'
+import { getAuthedUser, verifyPassword } from '@/lib/supabase-server'
 import { createAdminClient } from '@/lib/supabase-server'
 import { captureError } from '@/lib/monitoring'
+import { rateLimit, RATE_LIMITS } from '@/lib/security'
 
 const PURGE_WINDOW_DAYS = 30
 
 // POST /api/account/delete — soft-deletes the authenticated user's own
-// account. Requires the real username typed back (checked server-side, not
-// just trusted from the confirmation modal's own client-side check) so a
-// stray click can't trigger this by accident.
+// account. Requires BOTH the real username typed back (proves this is the
+// right account, checked server-side rather than trusted from the
+// confirmation modal's own client-side check) AND the current password
+// (proves whoever is holding the device right now is actually the account
+// owner, not someone using an already-unlocked phone) — same step-up-auth
+// bar as /api/account/password and /api/account/email.
 //
 // This does NOT hard-delete anything. It sets is_deleted/deleted_at/
 // deletion_scheduled_at (30 days out) and bans the Supabase Auth account
@@ -24,15 +28,25 @@ export async function POST(req: NextRequest) {
     const { user, supabase } = await getAuthedUser(req)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { username } = await req.json()
+    const limit = await rateLimit(`account-sensitive:${user.id}`, RATE_LIMITS.auth.max, RATE_LIMITS.auth.window, supabase)
+    if (!limit.allowed) return NextResponse.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, { status: 429 })
+
+    const { username, password } = await req.json()
     if (!username || typeof username !== 'string') {
       return NextResponse.json({ error: 'Type your username to confirm.' }, { status: 400 })
+    }
+    if (!password || typeof password !== 'string') {
+      return NextResponse.json({ error: 'Enter your password to confirm.' }, { status: 400 })
     }
 
     const { data: profile } = await supabase.from('users').select('username').eq('id', user.id).single()
     if (!profile || profile.username !== username.trim()) {
       return NextResponse.json({ error: 'That username doesn’t match your account.' }, { status: 400 })
     }
+
+    if (!user.email) return NextResponse.json({ error: 'Your account has no email on file. Contact support.' }, { status: 400 })
+    const passwordOk = await verifyPassword(user.email, password)
+    if (!passwordOk) return NextResponse.json({ error: 'Password is incorrect.' }, { status: 401 })
 
     const admin = createAdminClient()
     const now = new Date()

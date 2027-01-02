@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabase';
 // Completing those fields needs the service-role key, which must never ship in
 // a mobile bundle — so the mobile app posts to the same server route the
 // website uses instead of touching Supabase auth directly for signup.
-const REGISTER_URL = 'https://vozit.net/api/auth/register';
+const REGISTER_URL = 'https://www.vozit.net/api/auth/register';
 
 type RegisterInput = {
   email: string;
@@ -31,6 +31,7 @@ type AuthContextValue = {
   // "check your email" message, not expect an active session.
   signUp: (input: RegisterInput) => Promise<{ error: string | null; requiresVerification?: boolean }>;
   signOut: () => Promise<void>;
+  signOutEverywhere: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -85,8 +86,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { error: 'Could not reach the server. Check your connection and try again.' };
         }
       },
+      // Supabase's signOut() defaults to { scope: 'global' } -- every
+      // session on every device, not just this phone -- so it's made
+      // explicit here as a separate, deliberate action from
+      // signOutEverywhere below, matching the two distinct Settings rows
+      // ("Sign out" vs "Log out from every device").
       async signOut() {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
+      },
+      async signOutEverywhere() {
+        await supabase.auth.signOut({ scope: 'global' });
       },
     }),
     [session, initializing]

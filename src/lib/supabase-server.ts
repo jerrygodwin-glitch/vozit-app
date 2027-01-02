@@ -54,3 +54,18 @@ export async function getAuthedUser(req: { headers: { get(name: string): string 
   const { data: { user } } = await supabase.auth.getUser()
   return { user, supabase }
 }
+
+// Re-verifies a password for a step-up check (change email, change password,
+// delete account) without disturbing the caller's existing session. There's
+// no dedicated "verify this password" call in Supabase Auth, so this uses
+// the documented workaround: a throwaway, non-persisting client attempts a
+// real signInWithPassword — if that succeeds the password is correct, and
+// the session it creates is simply discarded (persistSession: false means
+// nothing is stored, and this client is never reused or returned).
+export async function verifyPassword(email: string, password: string): Promise<boolean> {
+  const throwaway = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const { error } = await throwaway.auth.signInWithPassword({ email, password })
+  return !error
+}

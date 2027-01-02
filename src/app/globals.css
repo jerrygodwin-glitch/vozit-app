@@ -15,17 +15,51 @@
   --bg-page: #f7f7f8;
   --bg-card: #fff;
   --bg-hover: #f2f2f2;
-  
+  --border: #eee;
+  --border-strong: #ddd;
+
   /* Spacing */
   --radius: 12px;
   --radius-lg: 14px;
-  
+
   /* Type scale */
   --text-xs: 11px;
   --text-sm: 13px;
   --text-base: 15px;
   --text-lg: 20px;
   --text-xl: 28px;
+}
+
+/* Dark palette -- same token names, new values. Applied when a visitor
+   explicitly picks "Dark" in Settings > Preferences > Appearance (sets
+   data-theme="dark" on <html>, see ThemeProvider.tsx), or, with no
+   explicit choice made yet, when the OS itself prefers dark (the media
+   query below, guarded off by an explicit data-theme="light"). Only the
+   shared chrome these tokens actually reach (.page/.card/buttons/inputs/
+   Nav/Top) re-themes automatically -- most individual page files under
+   src/app still use their own hardcoded inline colors and are a
+   separate, larger follow-up to convert, not done here. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --text-primary: #f0f0f0;
+    --text-secondary: #b0b0b0;
+    --text-muted: #808080;
+    --bg-page: #121214;
+    --bg-card: #1c1c1f;
+    --bg-hover: #27272b;
+    --border: #2e2e32;
+    --border-strong: #3a3a3f;
+  }
+}
+:root[data-theme="dark"] {
+  --text-primary: #f0f0f0;
+  --text-secondary: #b0b0b0;
+  --text-muted: #808080;
+  --bg-page: #121214;
+  --bg-card: #1c1c1f;
+  --bg-hover: #27272b;
+  --border: #2e2e32;
+  --border-strong: #3a3a3f;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
@@ -43,7 +77,7 @@ input, textarea, select {
   width: 100%;
   padding: 12px 16px;
   border-radius: var(--radius);
-  border: 1px solid #ddd;
+  border: 1px solid var(--border-strong);
   font-size: var(--text-base);
   outline: none;
   font-family: inherit;
@@ -87,23 +121,23 @@ input::placeholder { color: var(--text-muted); }
 .btn-outline {
   background: var(--bg-card);
   color: var(--orange);
-  border: 1px solid #eee;
+  border: 1px solid var(--border);
   font-size: var(--text-xs);
   padding: 6px 16px;
   border-radius: 8px;
 }
-.btn-outline:hover { background: var(--bg-hover); border-color: #ccc; }
+.btn-outline:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 
 .btn-connect {
   background: var(--bg-card);
   color: var(--orange);
-  border: 1px solid #eee;
+  border: 1px solid var(--border);
   font-size: var(--text-sm);
   padding: 8px 18px;
   border-radius: 8px;
   flex-shrink: 0;
 }
-.btn-connect:hover { background: var(--bg-hover); border-color: #ccc; }
+.btn-connect:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 
 .btn-ghost {
   background: transparent;
@@ -117,7 +151,7 @@ input::placeholder { color: var(--text-muted); }
 .card {
   background: var(--bg-card);
   border-radius: var(--radius);
-  border: 1px solid #eee;
+  border: 1px solid var(--border);
   padding: 16px;
   margin-bottom: 10px;
 }

@@ -38,6 +38,7 @@ export default function DataPrivacyScreen({ navigation }: Props) {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -157,9 +158,16 @@ export default function DataPrivacyScreen({ navigation }: Props) {
       Alert.alert('Username does not match', 'Type your username exactly to confirm.');
       return;
     }
+    if (!deletePassword) {
+      Alert.alert('Password required', 'Enter your password to confirm.');
+      return;
+    }
     setDeleting(true);
     try {
-      const res = await authedFetch('/api/account/delete', { method: 'POST', body: JSON.stringify({ username: deleteConfirmText.trim() }) });
+      const res = await authedFetch('/api/account/delete', {
+        method: 'POST',
+        body: JSON.stringify({ username: deleteConfirmText.trim(), password: deletePassword }),
+      });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not delete your account.');
       setDeleteModalOpen(false);
@@ -275,11 +283,19 @@ export default function DataPrivacyScreen({ navigation }: Props) {
               placeholderTextColor={theme.colors.gray}
               autoCapitalize="none"
             />
+            <TextInput
+              style={styles.modalInput}
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              placeholder="Password"
+              placeholderTextColor={theme.colors.gray}
+              secureTextEntry
+            />
             <View style={styles.modalButtons}>
-              <Pressable style={styles.modalCancelButton} onPress={() => setDeleteModalOpen(false)}>
+              <Pressable style={styles.modalCancelButton} onPress={() => { setDeleteModalOpen(false); setDeletePassword(''); }}>
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </Pressable>
-              <Pressable style={styles.modalDeleteButton} onPress={confirmDeleteAccount} disabled={deleting}>
+              <Pressable style={styles.modalDeleteButton} onPress={confirmDeleteAccount} disabled={deleting || !deletePassword}>
                 {deleting ? <ActivityIndicator color={theme.colors.white} size="small" /> : <Text style={styles.modalDeleteText}>Delete</Text>}
               </Pressable>
             </View>

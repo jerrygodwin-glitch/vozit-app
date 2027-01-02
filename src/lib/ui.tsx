@@ -24,14 +24,14 @@ export function Nav({ active }: { active?: string }) {
   return (
     <nav aria-label="Main navigation" style={{
       position: 'fixed', bottom: 0, left: 0, right: 0, height: 56,
-      background: '#fff', borderTop: '1px solid #eee',
+      background: 'var(--bg-card)', borderTop: '1px solid var(--border)',
       display: 'flex', alignItems: 'center', justifyContent: 'space-around',
       maxWidth: 600, margin: '0 auto', zIndex: 50,
     }}>
       {NAV_ITEMS.map(t => t.c ? (
         <a key={t.h} href={t.h} aria-label="Record a report" style={{
           width: 52, height: 52, borderRadius: 26,
-          background: '#FE3D07', border: '3px solid #fff',
+          background: '#FE3D07', border: '3px solid var(--bg-card)',
           boxShadow: '0 2px 10px rgba(254,61,7,0.3)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginTop: -18, fontSize: 20, transition: 'transform .15s',
