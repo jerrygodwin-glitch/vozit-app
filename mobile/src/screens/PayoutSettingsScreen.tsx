@@ -32,10 +32,14 @@ export default function PayoutSettingsScreen({ navigation }: Props) {
     try {
       const res = await authedFetch('/api/payouts');
       const data = await res.json();
+      // A failed request (expired session, server error) still parses as
+      // JSON -- without this check it silently rendered as "no providers"
+      // instead of surfacing that the load actually failed.
+      if (!res.ok) throw new Error(data?.error || 'Could not load your payout settings.');
       setConnectedProvider(data.provider || null);
       setProviders(data.availableProviders || []);
-    } catch {
-      Alert.alert('Could not load', 'Could not load your payout settings. Please try again.');
+    } catch (e: any) {
+      Alert.alert('Could not load', e?.message || 'Could not load your payout settings. Please try again.');
     } finally {
       setLoading(false);
     }

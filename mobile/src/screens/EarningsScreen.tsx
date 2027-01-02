@@ -20,6 +20,20 @@ const SOURCE_LABELS: Record<string, string> = {
   ground_truth_dividend: 'Ground Truth Dividend',
 };
 
+// Mirrors src/app/earnings/page.tsx's SOURCE_LABELS (label + color) for the
+// by-source breakdown grid -- same 7 buckets src/app/api/earnings/route.ts
+// aggregates server-side, so this list and that route's `bySource` keys
+// must stay in sync.
+const SOURCE_META: Record<string, { label: string; color: string }> = {
+  ad_revenue: { label: 'Ad revenue', color: '#0a8fe8' },
+  licensing: { label: 'Licensing', color: '#7C3AED' },
+  tip: { label: 'Tips', color: '#CA8A04' },
+  assignment_fee: { label: 'Assignment fees', color: '#22C55E' },
+  task_reward: { label: 'Task rewards', color: '#EC4899' },
+  ground_truth_dividend: { label: 'Ground Truth Dividend', color: '#14B8A6' },
+  other: { label: 'Other', color: '#888' },
+};
+
 type Balance = { available: number; pending: number; total: number };
 type AvailableProvider = { id: string; name: string; icon: string; description: string; minPayout: number };
 type PayoutRow = { id: string; amount: number; provider: string; status: string; created_at: string };
@@ -59,6 +73,7 @@ export default function EarningsScreen({ navigation }: Props) {
 
   const [earningsEntries, setEarningsEntries] = useState<EarningsEntry[]>([]);
   const [reportTitles, setReportTitles] = useState<Record<string, string>>({});
+  const [bySource, setBySource] = useState<Record<string, number>>({});
 
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -73,16 +88,22 @@ export default function EarningsScreen({ navigation }: Props) {
       const userId = session?.user?.id;
       if (!userId) return;
 
-      const [payoutsJson, profileRes, licensesRes, earningsRes] = await Promise.all([
+      // Period-scoped totals + by-source breakdown come from the same
+      // aggregating endpoint src/app/api/earnings/route.ts serves to the
+      // website's own Earnings page -- querying the `earnings` table
+      // directly here (capped at 50 rows) used to silently undercount any
+      // reporter with more than 50 entries once a period other than "last
+      // 50" was selected, and never gave a true per-source split at all.
+      const { from, to } = periodRange(period);
+      const earningsParams = new URLSearchParams();
+      if (from) earningsParams.set('from', from.toISOString());
+      if (to) earningsParams.set('to', to.toISOString());
+
+      const [payoutsJson, profileRes, licensesRes, earningsJson] = await Promise.all([
         authedFetch('/api/payouts').then((r) => r.json()),
         supabase.from('users').select('report_count, credibility_score, tier').eq('id', userId).single(),
         supabase.from('licenses').select('report_id').eq('reporter_id', userId).eq('status', 'active'),
-        supabase
-          .from('earnings')
-          .select('id, amount, source, report_id, created_at')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(50),
+        authedFetch(`/api/earnings?${earningsParams.toString()}`).then((r) => r.json()),
       ]);
 
       setBalance(payoutsJson.balance || null);
@@ -96,8 +117,9 @@ export default function EarningsScreen({ navigation }: Props) {
 
       setLicensedCount(new Set((licensesRes.data || []).map((l: any) => l.report_id)).size);
 
-      const entries: EarningsEntry[] = earningsRes.data || [];
+      const entries: EarningsEntry[] = earningsJson.entries || [];
       setEarningsEntries(entries);
+      setBySource(earningsJson.bySource || {});
 
       const reportIds = Array.from(new Set(entries.map((e) => e.report_id).filter(Boolean))) as string[];
       if (reportIds.length) {
@@ -114,9 +136,10 @@ export default function EarningsScreen({ navigation }: Props) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [period]);
 
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
 
@@ -148,6 +171,8 @@ export default function EarningsScreen({ navigation }: Props) {
     amount: -p.amount,
     created_at: p.created_at,
   }));
+
+  const periodLabelText = period === 'month' ? 'This month' : period === 'lastMonth' ? 'Last month' : 'All time';
 
   const { from, to } = periodRange(period);
   const feed = [...incomeItems, ...withdrawalItems]
@@ -223,7 +248,7 @@ export default function EarningsScreen({ navigation }: Props) {
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Earnings</Text>
           <Pressable style={styles.periodPill} onPress={() => setPeriodMenuOpen(true)}>
-            <Text style={styles.periodPillText}>{period === 'month' ? 'This month' : period === 'lastMonth' ? 'Last month' : 'All time'}</Text>
+            <Text style={styles.periodPillText}>{periodLabelText}</Text>
             <Ionicons name="chevron-down" size={14} color={theme.colors.dark} />
           </Pressable>
         </View>
@@ -284,6 +309,31 @@ export default function EarningsScreen({ navigation }: Props) {
           ) : (
             <Text style={styles.revenueProgressText}>You've reached the highest tier.</Text>
           )}
+        </View>
+
+        <Text style={styles.sectionHeading}>Revenue by Source — {periodLabelText}</Text>
+        <View style={styles.sourceGrid}>
+          {Object.entries(SOURCE_META)
+            .filter(([key]) => key !== 'other' || (bySource.other ?? 0) > 0)
+            .map(([key, meta]) => {
+              const isDividend = key === 'ground_truth_dividend';
+              const tile = (
+                <>
+                  <Text style={styles.sourceTileLabel}>{meta.label}</Text>
+                  <Text style={[styles.sourceTileAmount, { color: meta.color }]}>${(bySource[key] ?? 0).toFixed(2)}</Text>
+                  {isDividend && <Text style={styles.sourceTileLink}>View breakdown ›</Text>}
+                </>
+              );
+              return isDividend ? (
+                <Pressable key={key} style={styles.sourceTile} onPress={() => navigation.navigate('DividendDetail')}>
+                  {tile}
+                </Pressable>
+              ) : (
+                <View key={key} style={styles.sourceTile}>
+                  {tile}
+                </View>
+              );
+            })}
         </View>
 
         <Text style={styles.sectionHeading}>Recent Payouts</Text>
@@ -453,6 +503,21 @@ const styles = StyleSheet.create({
   revenueProgressSubtext: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11, marginTop: 4 },
 
   sectionHeading: { color: theme.colors.dark, fontFamily: theme.fonts.headingMedium, fontSize: 16, marginBottom: 10 },
+  sourceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 },
+  sourceTile: {
+    backgroundColor: theme.colors.white,
+    borderRadius: 14,
+    minWidth: '47%',
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+  },
+  sourceTileLabel: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11 },
+  sourceTileAmount: { fontFamily: theme.fonts.heading, fontSize: 18, marginTop: 4 },
+  sourceTileLink: { color: theme.colors.orange, fontFamily: theme.fonts.bodyMedium, fontSize: 11, marginTop: 6 },
   emptyText: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 13 },
   transactionRow: {
     alignItems: 'center',
