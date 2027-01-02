@@ -22,6 +22,13 @@ export type RecordStackParamList = {
     telemetryUri: string;
     telemetryPackage: TelemetryPackage;
     durationSeconds: number;
+    // A small, low-bitrate audio-only recording captured alongside the
+    // video (see RecordScreen's parallel expo-audio recorder) -- this is
+    // what gets sent off for transcription, since the full video is far
+    // too large for that (a 1080p 88s clip is 100+MB; Whisper's API caps
+    // uploads at 25MB). Null for gallery-picked videos, which have no
+    // parallel capture, and whenever the parallel recorder itself failed.
+    audioUri: string | null;
   } & Partial<AssignmentRecordContext>;
 };
 

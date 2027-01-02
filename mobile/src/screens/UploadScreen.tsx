@@ -15,7 +15,6 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import * as Localization from 'expo-localization';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
@@ -23,12 +22,31 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RecordStackParamList } from '../navigation/RecordStack';
 import { theme } from '../theme';
 import { supabase } from '../lib/supabase';
-import { authedFetch } from '../lib/api';
+import { API_BASE, authedFetch } from '../lib/api';
 import { packageAndUpload } from '../services/TelemetryPipeline';
 
 type Props = NativeStackScreenProps<RecordStackParamList, 'Upload'>;
 
 type Step = 'form' | 'consent' | 'submitting' | 'done';
+
+// Fields the AI reader (src/app/api/ai-analyze on the server) suggests
+// values for, each with its own confidence and where it came from --
+// mirrors the website's never-finished design (src/app/upload/page.tsx)
+// plus `headline`, added per Jerry's 2026-12-24 request to give the
+// headline the same suggest-and-review treatment as the 5 W's.
+type AIField = 'headline' | 'who' | 'what' | 'where_text' | 'when_happened' | 'why';
+type AISuggestion = {
+  suggested: Record<AIField, string>;
+  confidence: Record<AIField, number>;
+  sources: Record<AIField, string>;
+  summary: string;
+  tags: string[];
+};
+// Mirrors the source strings src/lib/ai-5w-analysis.ts's generate5Ws()
+// actually emits (reporter/transcript/ai_inference/ai_analysis/gps/
+// device_timestamp/title/none), not a guessed set.
+const sourceLabel = (s: string): string =>
+  ({ reporter: 'You said this', transcript: 'From audio', gps: 'From GPS', device_timestamp: 'From device', title: 'From title', notes: 'From notes', ai_inference: 'AI suggested', ai_analysis: 'AI analyzed', none: 'Not available' }[s] || s);
 
 const LANGUAGES: { code: string; label: string }[] = [
   { code: 'en', label: 'English' },
@@ -66,7 +84,7 @@ function formatWhen(iso: string): string {
 }
 
 export default function UploadScreen({ route, navigation }: Props) {
-  const { videoUri, telemetryUri, telemetryPackage, durationSeconds } = route.params;
+  const { videoUri, telemetryUri, telemetryPackage, durationSeconds, audioUri } = route.params;
   // Assignment context normally comes straight from nav params, but a resume
   // after the app was killed only has what's on disk -- the draft-restore
   // effect below can repopulate this from the saved draft file instead.
@@ -111,6 +129,17 @@ export default function UploadScreen({ route, navigation }: Props) {
 
   const [uploadProgress, setUploadProgress] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Reverse-geocoded purely as a *signal* fed to the AI (never auto-filled
+  // into the Where field directly -- that was the earlier bug Jerry asked
+  // to fix: Where should come from what the reporter/AI says, not a
+  // silently-substituted guessed address).
+  const [aiSuggestion, setAiSuggestion] = useState<AISuggestion | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [accepted, setAccepted] = useState<Record<AIField, boolean>>({
+    headline: false, who: false, what: false, where_text: false, when_happened: false, why: false,
+  });
 
   const pendingReportsDir = useCallback(() => new Directory(Paths.document, 'pending-reports'), []);
 
@@ -161,24 +190,23 @@ export default function UploadScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
 
-  // Auto-fill "Where" from the GPS fix recorded with the clip itself (not the
-  // phone's current location, which could be somewhere else entirely by the
-  // time this form is filled out) -- only when nothing's already there, so it
-  // never overwrites a restored draft or a manual edit.
+  // Capture the GPS fix recorded with the clip itself (not the phone's
+  // current location, which could be somewhere else entirely by the time
+  // this form is filled out) as the report's location_lat/lng -- same as
+  // the website (src/app/upload/page.tsx), which sends the raw coordinates
+  // straight through and never turns them into a guessed street address.
+  // "Where" stays a free-text field the reporter (or AI) describes
+  // separately -- it's never overwritten from this.
   useEffect(() => {
     if (!isLive) return;
     const fix = telemetryPackage.readings.find((r) => r.gps.position.value != null)?.gps.position.value;
     if (!fix) return;
     setLocationLat((prev) => prev ?? fix.latitude);
     setLocationLng((prev) => prev ?? fix.longitude);
-    Location.reverseGeocodeAsync({ latitude: fix.latitude, longitude: fix.longitude })
-      .then((places) => {
-        const place = places[0];
-        if (!place) return;
-        const label = [place.street, place.city, place.region].filter(Boolean).join(', ');
-        if (label) setWhereText((prev) => prev || label);
-      })
-      .catch(() => {});
+    // No client-side reverse geocoding here -- /api/ai-analyze already does
+    // its own server-side reverse geocode from the raw `gps` it's sent (see
+    // src/lib/ai-5w-analysis.ts's reverseGeocode()), same as the website.
+    // Doing it again on-device would just be a second, redundant lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive]);
 
@@ -229,21 +257,116 @@ export default function UploadScreen({ route, navigation }: Props) {
     try {
       new File(videoUri).delete();
       new File(telemetryUri).delete();
+      if (audioUri) {
+        const audioFile = new File(audioUri);
+        if (audioFile.exists) audioFile.delete();
+      }
       const draftFile = new File(pendingReportsDir(), `${reportId}-draft.json`);
       if (draftFile.exists) draftFile.delete();
     } catch {}
-  }, [videoUri, telemetryUri, pendingReportsDir, reportId]);
+  }, [videoUri, telemetryUri, audioUri, pendingReportsDir, reportId]);
 
-  const headlineValid = headline.trim().length >= 5;
-  const whatValid = what.trim().length >= 20;
-  const whyValid = why.trim().length >= 20;
-  const whereValid = whereText.trim().length > 0;
-  const step1Valid = headlineValid && whatValid && whyValid && whereValid;
+  // Matches the website (src/app/upload/page.tsx's `disabled={!title.trim()}`)
+  // and the server (src/app/api/reports/route.ts only ever checks `!title`)
+  // -- the 5W fields are genuinely optional there, filled in by the reporter
+  // or left for AI assistance, not hard-gated at a minimum length. Mobile's
+  // old 20-char minimums on What/Why were stricter than both, and silently
+  // kept Continue disabled with no explanation.
+  const headlineValid = headline.trim().length > 0;
+  const step1Valid = headlineValid;
 
   function commitWhenEdit() {
     const parsed = new Date(whenDraftText);
     if (!isNaN(parsed.getTime())) setWhenHappened(parsed.toISOString());
     setWhenEditing(false);
+  }
+
+  // Writes one AI-suggested field into its own form state -- the same tap-
+  // to-accept action whether it's auto-applied (see requestAiAssist below)
+  // or tapped manually from the review chip.
+  function applySuggestion(field: AIField, value: string) {
+    if (!value) return;
+    if (field === 'headline') setHeadline(value);
+    else if (field === 'who') setWho(value);
+    else if (field === 'what') setWhat(value);
+    else if (field === 'where_text') setWhereText(value);
+    else if (field === 'why') setWhy(value);
+    else if (field === 'when_happened') {
+      const parsed = new Date(value);
+      if (!isNaN(parsed.getTime())) setWhenHappened(parsed.toISOString());
+    }
+    setAccepted((a) => ({ ...a, [field]: true }));
+  }
+
+  // The AI reader: transcribes the small parallel audio recording (if one
+  // exists -- see RecordScreen's audioRecorder), then sends that transcript
+  // plus whatever's already typed, GPS, and the device's own reverse-
+  // geocoded place-name hint off for analysis. Mirrors the website's never-
+  // finished design (src/app/upload/page.tsx's requestAIAnalysis), now
+  // backed by real endpoints (src/app/api/ai-transcribe, ai-analyze).
+  async function requestAiAssist() {
+    setAnalyzing(true);
+    setAiError('');
+    try {
+      let transcript = '';
+      if (audioUri) {
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (session) {
+            const audioFile = new File(audioUri);
+            const form = new FormData();
+            form.append('audio', { uri: audioUri, name: audioFile.name || 'clip.m4a', type: 'audio/m4a' } as any);
+            const tr = await fetch(`${API_BASE}/api/ai-transcribe`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${session.access_token}` },
+              body: form,
+            });
+            const td = await tr.json().catch(() => null);
+            if (tr.ok && td?.transcript) transcript = td.transcript;
+          }
+        } catch {
+          // Transcription is a nice-to-have on top of the rest of the
+          // signals below -- a failure here shouldn't block analysis.
+        }
+      }
+
+      const res = await authedFetch('/api/ai-analyze', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: headline, notes: '',
+          who, what, where_text: whereText, when_happened: whenHappened, why,
+          gps: locationLat != null && locationLng != null ? { lat: locationLat, lng: locationLng } : null,
+          captured_at: telemetryPackage.metadata.recording_start_utc || new Date().toISOString(),
+          timezone: telemetryPackage.metadata.timezone,
+          transcript,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setAiError(data?.error || 'Could not get AI suggestions. Please try again.');
+        return;
+      }
+      setAiSuggestion(data.analysis);
+      // Auto-accept high-confidence suggestions for fields you haven't
+      // already filled in yourself -- same as the website's intent, never
+      // overwriting something you already typed.
+      const currentValues: Record<AIField, string> = {
+        headline, who, what, where_text: whereText, when_happened: whenHappened, why,
+      };
+      (Object.keys(data.analysis.suggested) as AIField[]).forEach((field) => {
+        const suggestedValue = data.analysis.suggested[field];
+        const confidence = data.analysis.confidence[field] || 0;
+        if (!currentValues[field] && suggestedValue && confidence > 0.5) {
+          applySuggestion(field, suggestedValue);
+        }
+      });
+    } catch (e: any) {
+      setAiError(e?.message || 'Could not get AI suggestions. Please try again.');
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   function goToConsent() {
@@ -377,6 +500,27 @@ export default function UploadScreen({ route, navigation }: Props) {
     }
   }
 
+  // Renders the tap-to-accept chip under one field, only when the AI has
+  // an actual suggestion for it that isn't already what's in the box.
+  function renderSuggestionChip(field: AIField, currentValue: string) {
+    if (!aiSuggestion) return null;
+    const suggestedValue = aiSuggestion.suggested[field];
+    if (!suggestedValue || suggestedValue === currentValue) return null;
+    const confidence = aiSuggestion.confidence[field] || 0;
+    const source = aiSuggestion.sources[field] || 'none';
+    const confidenceLabel = confidence >= 0.8 ? 'High' : confidence >= 0.5 ? 'Medium' : 'Low';
+    return (
+      <Pressable onPress={() => applySuggestion(field, suggestedValue)} style={styles.aiChip}>
+        <Text style={styles.aiChipIcon}>🤖</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.aiChipText} numberOfLines={2}>{suggestedValue}</Text>
+          <Text style={styles.aiChipMeta}>{confidenceLabel} confidence · {sourceLabel(source)}</Text>
+        </View>
+        <Text style={styles.aiChipAction}>Use this</Text>
+      </Pressable>
+    );
+  }
+
   function goHome() {
     navigation.popToTop();
     navigation.getParent()?.navigate('Home' as never);
@@ -430,8 +574,29 @@ export default function UploadScreen({ route, navigation }: Props) {
             placeholder="What are you witnessing? (e.g. 'Shelling in Saltivka district')"
             placeholderTextColor={theme.colors.gray}
           />
+          {renderSuggestionChip('headline', headline)}
+
+          <Pressable
+            style={[styles.aiButton, (!headline.trim() || analyzing) && styles.buttonDisabled]}
+            onPress={requestAiAssist}
+            disabled={!headline.trim() || analyzing}
+          >
+            {analyzing ? <ActivityIndicator size="small" color={theme.colors.orange} /> : <Text style={styles.aiButtonIcon}>🤖</Text>}
+            <Text style={styles.aiButtonText}>{analyzing ? 'AI is analyzing your video…' : 'Let AI help fill this in'}</Text>
+          </Pressable>
+          {!!aiError && <Text style={styles.error}>{aiError}</Text>}
 
           <Text style={styles.sectionHeading}>The 5 W's — Describe what you witnessed</Text>
+
+          <Text style={styles.label}>Who was involved?</Text>
+          <TextInput
+            style={styles.input}
+            value={who}
+            onChangeText={setWho}
+            placeholder="Names, titles, or descriptions of people involved"
+            placeholderTextColor={theme.colors.gray}
+          />
+          {renderSuggestionChip('who', who)}
 
           <Text style={styles.label}>What happened?</Text>
           <TextInput
@@ -442,9 +607,15 @@ export default function UploadScreen({ route, navigation }: Props) {
             placeholderTextColor={theme.colors.gray}
             multiline
           />
-          <Text style={styles.hint}>{what.trim().length}/20 characters minimum</Text>
+          {renderSuggestionChip('what', what)}
 
           <Text style={styles.label}>Where?</Text>
+          {isLive && locationLat != null && (
+            <View style={styles.gpsBadge}>
+              <Ionicons name="location" size={13} color={theme.colors.success} />
+              <Text style={styles.gpsBadgeText}>GPS location captured automatically</Text>
+            </View>
+          )}
           {whereEditing || !whereText ? (
             <TextInput
               style={styles.input}
@@ -464,6 +635,7 @@ export default function UploadScreen({ route, navigation }: Props) {
               </Pressable>
             </View>
           )}
+          {renderSuggestionChip('where_text', whereText)}
 
           <Text style={styles.label}>When?</Text>
           {whenEditing ? (
@@ -488,15 +660,7 @@ export default function UploadScreen({ route, navigation }: Props) {
               <Text style={styles.editLink}>Tap to adjust</Text>
             </Pressable>
           )}
-
-          <Text style={styles.label}>Who was involved? (optional)</Text>
-          <TextInput
-            style={styles.input}
-            value={who}
-            onChangeText={setWho}
-            placeholder="Names, titles, or descriptions of people involved"
-            placeholderTextColor={theme.colors.gray}
-          />
+          {renderSuggestionChip('when_happened', whenHappened)}
 
           <Text style={styles.label}>Why is this newsworthy?</Text>
           <TextInput
@@ -507,7 +671,7 @@ export default function UploadScreen({ route, navigation }: Props) {
             placeholderTextColor={theme.colors.gray}
             multiline
           />
-          <Text style={styles.hint}>{why.trim().length}/20 characters minimum</Text>
+          {renderSuggestionChip('why', why)}
 
           <Text style={styles.label}>Report language</Text>
           <Pressable style={styles.input} onPress={() => setLanguageMenuOpen(true)}>
@@ -709,8 +873,50 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
+  gpsBadge: {
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderColor: '#d0f0e0',
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  gpsBadgeText: { color: '#065F46', fontFamily: theme.fonts.body, fontSize: 12 },
+  aiButton: {
+    alignItems: 'center',
+    backgroundColor: '#FEF3E6',
+    borderColor: '#FED7AA',
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    marginTop: 10,
+    paddingVertical: 13,
+  },
+  aiButtonIcon: { fontSize: 16 },
+  aiButtonText: { color: theme.colors.orange, fontFamily: theme.fonts.headingMedium, fontSize: 14 },
+  aiChip: {
+    alignItems: 'center',
+    backgroundColor: '#FEF3E6',
+    borderColor: '#FED7AA',
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  aiChipIcon: { fontSize: 14 },
+  aiChipText: { color: '#92400E', fontFamily: theme.fonts.body, fontSize: 12 },
+  aiChipMeta: { color: '#B9803F', fontFamily: theme.fonts.body, fontSize: 10, marginTop: 1 },
+  aiChipAction: { color: theme.colors.orange, fontFamily: theme.fonts.bodySemiBold, fontSize: 11 },
   selectText: { color: theme.colors.dark, fontFamily: theme.fonts.body, fontSize: 15 },
-  hint: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11, marginTop: 4 },
   readonlyRow: {
     alignItems: 'center',
     backgroundColor: theme.colors.white,

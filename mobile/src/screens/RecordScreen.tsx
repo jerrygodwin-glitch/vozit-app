@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
+import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync } from 'expo-audio';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,10 +15,33 @@ import type { TelemetryPackage } from '../services/TelemetryService';
 
 type Props = NativeStackScreenProps<RecordStackParamList, 'Record'>;
 
-const MAX_DURATION_SECONDS = 90;
+// Capped at 88s, not 90s -- matches the website's CameraRecorder
+// (src/components/camera/CameraRecorder.tsx): the watermark worker appends
+// a 1.5s branded end card to every video after recording stops, so a 90s
+// recording became a ~91.5s final file. Confirmed directly against
+// production data there: every Instagram post failure was on a final file
+// over 90s (Instagram's Reels API has an undocumented ~90s ceiling it fails
+// on internally rather than rejecting cleanly), while the one at exactly
+// 90.0s succeeded. 88s leaves the end card room to land at ~89.5s either way.
+const MAX_DURATION_SECONDS = 88;
 const MIN_DURATION_SECONDS = 61;
 const YELLOW_AT_SECONDS = 60;
-const RED_AT_SECONDS = 80;
+const RED_AT_SECONDS = 73;
+
+// Same 5W teleprompter prompts, timed identically, as the website's
+// CameraRecorder -- the signature VozIt feature, coaching the reporter
+// through who/what/where/when/why plus a sign-off while they're still
+// rolling, rather than relying on them to remember it all afterward.
+const PROMPTS: { startSec: number; endSec: number; label: string; text: string; color: string }[] = [
+  { startSec: 0, endSec: 5, label: '', text: "Recording... show what's happening", color: '#fff' },
+  { startSec: 5, endSec: 15, label: 'WHO', text: 'Tell us who is involved', color: '#B53D0F' },
+  { startSec: 15, endSec: 30, label: 'WHAT', text: 'Describe what is happening', color: '#1565C0' },
+  { startSec: 30, endSec: 45, label: 'WHERE', text: 'Say where you are', color: '#085041' },
+  { startSec: 45, endSec: 55, label: 'WHEN', text: 'When did this start?', color: '#854F0B' },
+  { startSec: 55, endSec: 70, label: 'WHY', text: 'Why is this happening?', color: '#993556' },
+  { startSec: 70, endSec: 80, label: '', text: 'Wrap up — anything else important?', color: '#fff' },
+  { startSec: 80, endSec: 88, label: 'SIGN OFF', text: 'Say: "I was there" — your name, your city', color: theme.colors.orange },
+];
 
 function formatTimer(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -49,10 +73,18 @@ export default function RecordScreen({ navigation, route }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [gpsLocked, setGpsLocked] = useState(false);
   const [recentThumbUri, setRecentThumbUri] = useState<string | null>(null);
+  const [currentPrompt, setCurrentPrompt] = useState<(typeof PROMPTS)[0] | null>(null);
 
   const cameraRef = useRef<CameraView | null>(null);
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const gpsPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // A second, tiny audio-only recording running alongside the real video
+  // capture -- this (not the video itself) is what gets sent off for
+  // transcription later. A 1080p 88s video is 100+MB; OpenAI's
+  // transcription API caps uploads at 25MB, so the full video was never
+  // going to work. LOW_QUALITY (64kbps) keeps an 88s clip under ~1MB.
+  const audioRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
 
   useEffect(() => {
     if (cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain) requestCameraPermission();
@@ -89,9 +121,15 @@ export default function RecordScreen({ navigation, route }: Props) {
     };
   }, [locationStatus]);
 
+  // Only reads the existing permission state here (never requests it) --
+  // this screen's whole job is getting the camera/mic prompts in front of
+  // the reporter first, and a Photos prompt popping up uninvited at the
+  // same time read as "it wants my photos instead of my camera." The
+  // gallery-thumb button below still requests Photos access, but only when
+  // the reporter actually taps it.
   useEffect(() => {
     (async () => {
-      const { status } = await MediaLibrary.requestPermissionsAsync();
+      const { status } = await MediaLibrary.getPermissionsAsync();
       if (status !== 'granted') return;
       try {
         const assets = await new MediaLibrary.Query()
@@ -125,6 +163,7 @@ export default function RecordScreen({ navigation, route }: Props) {
         const telemetryFile = new File(reportsDir, `${id}-telemetry.json`);
         if (!telemetryFile.exists) return;
         const telemetryPackage: TelemetryPackage = JSON.parse(telemetryFile.textSync());
+        const audioFile = new File(reportsDir, `${id}-audio.m4a`);
 
         const draftFile = new File(reportsDir, `${id}-draft.json`);
         let durationSeconds = telemetryPackage.readings.length || MIN_DURATION_SECONDS;
@@ -146,6 +185,7 @@ export default function RecordScreen({ navigation, route }: Props) {
                 try {
                   videoFile.delete();
                   telemetryFile.delete();
+                  if (audioFile.exists) audioFile.delete();
                   if (draftFile.exists) draftFile.delete();
                 } catch {}
               },
@@ -158,6 +198,7 @@ export default function RecordScreen({ navigation, route }: Props) {
                   telemetryUri: telemetryFile.uri,
                   telemetryPackage,
                   durationSeconds,
+                  audioUri: audioFile.exists ? audioFile.uri : null,
                 }),
             },
           ]
@@ -168,12 +209,23 @@ export default function RecordScreen({ navigation, route }: Props) {
     })();
   }, [navigation]);
 
+  // Advances the on-screen 5W teleprompter prompt as recording progresses --
+  // same timed PROMPTS table as the website.
+  useEffect(() => {
+    if (!recording) {
+      setCurrentPrompt(null);
+      return;
+    }
+    const prompt = PROMPTS.find((p) => elapsed >= p.startSec && elapsed < p.endSec) ?? null;
+    setCurrentPrompt(prompt);
+  }, [elapsed, recording]);
+
   const stopElapsedTimer = useCallback(() => {
     if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
     elapsedTimerRef.current = null;
   }, []);
 
-  const saveReportFiles = useCallback(async (videoUri: string, telemetry: TelemetryPackage) => {
+  const saveReportFiles = useCallback(async (videoUri: string, telemetry: TelemetryPackage, audioUri: string | null) => {
     const reportsDir = new Directory(Paths.document, 'pending-reports');
     if (!reportsDir.exists) reportsDir.create({ intermediates: true });
 
@@ -184,11 +236,23 @@ export default function RecordScreen({ navigation, route }: Props) {
     const telemetryFile = new File(reportsDir, `${reportId}-telemetry.json`);
     telemetryFile.write(JSON.stringify(telemetry));
 
-    return { videoUri: savedVideo.uri, telemetryUri: telemetryFile.uri };
+    let savedAudioUri: string | null = null;
+    if (audioUri) {
+      try {
+        const savedAudio = new File(reportsDir, `${reportId}-audio.m4a`);
+        new File(audioUri).copy(savedAudio);
+        savedAudioUri = savedAudio.uri;
+      } catch {
+        // Transcription just won't be offered for this report -- not worth
+        // failing the whole save over.
+      }
+    }
+
+    return { videoUri: savedVideo.uri, telemetryUri: telemetryFile.uri, audioUri: savedAudioUri };
   }, []);
 
   const finishRecording = useCallback(
-    async (videoUri: string | null, durationSeconds: number) => {
+    async (videoUri: string | null, durationSeconds: number, audioUri: string | null) => {
       const telemetry = await telemetryService.stop();
 
       if (!videoUri) return;
@@ -199,7 +263,7 @@ export default function RecordScreen({ navigation, route }: Props) {
       }
 
       try {
-        const saved = await saveReportFiles(videoUri, telemetry);
+        const saved = await saveReportFiles(videoUri, telemetry, audioUri);
         navigation.navigate('Upload', { ...saved, telemetryPackage: telemetry, durationSeconds, ...assignmentContext });
       } catch {
         Alert.alert('Save failed', 'Could not save your recording. Please try again.');
@@ -215,6 +279,23 @@ export default function RecordScreen({ navigation, route }: Props) {
 
     await telemetryService.start({ cameraFacing: facing, resolution: '1920x1080' });
 
+    // Best-effort: this parallel audio-only track is what makes the AI
+    // 5W-filling feature possible at all (the real video is far too big to
+    // transcribe directly), but it's not essential to the report itself --
+    // if it fails to start for any reason, recording continues normally and
+    // the reporter just won't be offered AI-assisted tagging afterward.
+    let audioStarted = false;
+    try {
+      // The OS mic permission is already granted (requested above via
+      // expo-camera's useMicrophonePermissions) -- this just syncs
+      // expo-audio's own permission state with it, silently, since a
+      // permission already granted at the OS level never re-prompts.
+      await requestRecordingPermissionsAsync();
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+      audioStarted = true;
+    } catch {}
+
     elapsedTimerRef.current = setInterval(() => {
       setElapsed((prev) => prev + 1);
     }, 1000);
@@ -226,16 +307,28 @@ export default function RecordScreen({ navigation, route }: Props) {
       });
       stopElapsedTimer();
       setRecording(false);
+      let audioUri: string | null = null;
+      if (audioStarted) {
+        try {
+          await audioRecorder.stop();
+          audioUri = audioRecorder.uri;
+        } catch {}
+      }
       setElapsed((finalElapsed) => {
-        finishRecording(video?.uri ?? null, Math.min(finalElapsed, MAX_DURATION_SECONDS));
+        finishRecording(video?.uri ?? null, Math.min(finalElapsed, MAX_DURATION_SECONDS), audioUri);
         return finalElapsed;
       });
     } catch {
       stopElapsedTimer();
       setRecording(false);
+      if (audioStarted) {
+        try {
+          await audioRecorder.stop();
+        } catch {}
+      }
       await telemetryService.stop();
     }
-  }, [recording, facing, stopElapsedTimer, finishRecording]);
+  }, [recording, facing, stopElapsedTimer, finishRecording, audioRecorder]);
 
   const stopRecording = useCallback(() => {
     cameraRef.current?.stopRecording();
@@ -275,7 +368,10 @@ export default function RecordScreen({ navigation, route }: Props) {
       },
     };
     try {
-      const saved = await saveReportFiles(asset.uri, emptyTelemetry);
+      // No parallel audio capture for a gallery-picked video -- nothing was
+      // recording while it was shot. AI tagging still works off title/
+      // notes/GPS/timestamp, just without a transcript.
+      const saved = await saveReportFiles(asset.uri, emptyTelemetry, null);
       navigation.navigate('Upload', { ...saved, telemetryPackage: emptyTelemetry, durationSeconds, ...assignmentContext });
     } catch {
       Alert.alert('Save failed', 'Could not use that video. Please try again.');
@@ -356,7 +452,7 @@ export default function RecordScreen({ navigation, route }: Props) {
 
       <View pointerEvents="none" style={styles.timerWrap}>
         <Text style={[styles.timer, { color: timerColor }]}>{formatTimer(elapsed)}</Text>
-        <Text style={styles.maxLabel}>MAX 1:30</Text>
+        <Text style={styles.maxLabel}>MAX 1:28</Text>
       </View>
 
       <View style={styles.statusRow}>
@@ -368,6 +464,13 @@ export default function RecordScreen({ navigation, route }: Props) {
           <Text style={styles.statusText}>1080p</Text>
         </View>
       </View>
+
+      {recording && currentPrompt && (
+        <View style={styles.promptWrap} pointerEvents="none">
+          {!!currentPrompt.label && <Text style={[styles.promptLabel, { color: currentPrompt.color }]}>{currentPrompt.label}</Text>}
+          <Text style={styles.promptText}>🎙️ {currentPrompt.text}</Text>
+        </View>
+      )}
 
       <View style={styles.controlsRow}>
         <Pressable style={styles.galleryThumb} onPress={pickExistingVideo} disabled={recording}>
@@ -434,6 +537,18 @@ const styles = StyleSheet.create({
   },
   statusDot: { borderRadius: 4, height: 8, width: 8 },
   statusText: { color: theme.colors.white, fontFamily: theme.fonts.bodyMedium, fontSize: 12 },
+  promptWrap: {
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 12,
+    bottom: 120,
+    left: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    position: 'absolute',
+    right: 16,
+  },
+  promptLabel: { fontFamily: theme.fonts.headingMedium, fontSize: 11, letterSpacing: 1, marginBottom: 2 },
+  promptText: { color: theme.colors.white, fontFamily: theme.fonts.bodyMedium, fontSize: 15 },
   controlsRow: {
     alignItems: 'center',
     flexDirection: 'row',

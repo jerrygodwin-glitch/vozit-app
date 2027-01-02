@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "com.vozit.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#f0e8d8",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -87,7 +88,9 @@
       ],
       "expo-localization",
       "expo-web-browser",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-video",
+      "expo-audio"
     ]
   }
 }

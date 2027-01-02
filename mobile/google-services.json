@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "961518674809",
+    "project_id": "vozit-app",
+    "storage_bucket": "vozit-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:961518674809:android:7e3ebce9579a457eb285a8",
+        "android_client_info": {
+          "package_name": "com.vozit.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBNCLtwaO8retfOUu_YXA6UE2MN69LJ2gI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
