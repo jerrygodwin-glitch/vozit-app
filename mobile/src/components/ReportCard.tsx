@@ -1,17 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme';
 import { formatRelativeTime } from '../lib/time';
+import { TIERS } from '../lib/tiers';
 import type { ReportCardData } from '../types/report';
 import Avatar from './Avatar';
 
-const TIER_LABEL: Record<string, string> = {
-  starter: 'Starter',
-  silver: 'Silver',
-  gold: 'Gold',
-  platinum: 'Platinum',
-};
+function tierInfo(tier: string | undefined) {
+  return TIERS.find((t) => t.tier === tier) ?? TIERS[0];
+}
 
 function formatDuration(seconds: number | null): string {
   if (!seconds || seconds <= 0) return '0:00';
@@ -20,18 +18,28 @@ function formatDuration(seconds: number | null): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+// 48200 -> "48.2K" -- same compact style the website's feed/report pages use.
+function formatViewCount(n: number): string {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(n);
+}
+
 // The design spec's "verification_score" and "is_live" fields don't exist on
 // the real reports table (checked information_schema directly) — gps_verified
 // is the closest real signal for the "Verified" badge. There's no live-
 // streaming concept in this schema at all; VozIt reports are uploaded video,
 // not live streams, so no live badge is rendered here.
 export default function ReportCard({ report, onPress }: { report: ReportCardData; onPress: () => void }) {
-  const tierLabel = TIER_LABEL[report.user?.tier ?? 'starter'] ?? 'Starter';
+  const t = tierInfo(report.user?.tier);
 
   return (
     <Pressable style={styles.card} onPress={onPress}>
       <View style={styles.thumbWrap}>
         <View style={styles.thumbGradient} />
+        {!!report.thumbnail_url && (
+          <Image source={{ uri: report.thumbnail_url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        )}
         <View style={styles.playOverlay}>
           <Ionicons name="play" size={20} color={theme.colors.white} style={{ marginLeft: 2 }} />
         </View>
@@ -54,11 +62,20 @@ export default function ReportCard({ report, onPress }: { report: ReportCardData
         <Avatar name={report.user?.display_name ?? '?'} url={report.user?.avatar_url} size={28} />
         <View style={styles.footerText}>
           <Text style={styles.reporterLine} numberOfLines={1}>
-            {report.user?.display_name ?? 'Unknown reporter'} · <Text style={styles.tier}>{tierLabel}</Text>
+            {report.user?.display_name ?? 'Unknown reporter'} · <Text style={[styles.tier, { color: t.color }]}>{t.label}</Text>
           </Text>
           <Text style={styles.metaLine}>
             {formatRelativeTime(report.created_at)} · {report.location_name}
+            {report.view_count > 0 ? ` · ${formatViewCount(report.view_count)} views` : ''}
           </Text>
+        </View>
+      </View>
+
+      <View style={styles.statsRow}>
+        <Text style={styles.upvotes}>▲ {report.upvotes ?? 0}</Text>
+        <Text style={styles.credibility}>{Math.round(report.credibility_pct ?? 80)}% credibility</Text>
+        <View style={[styles.tierBadge, { backgroundColor: t.bg }]}>
+          <Text style={[styles.tierBadgeText, { color: t.color }]}>★ {t.label}</Text>
         </View>
       </View>
 
@@ -139,6 +156,11 @@ const styles = StyleSheet.create({
   reporterLine: { color: theme.colors.dark, fontFamily: theme.fonts.bodyMedium, fontSize: 13 },
   tier: { color: theme.colors.orange, fontFamily: theme.fonts.bodySemiBold },
   metaLine: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 12, marginTop: 2 },
+  statsRow: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 8, paddingHorizontal: 14 },
+  upvotes: { color: theme.colors.success, fontFamily: theme.fonts.bodySemiBold, fontSize: 12 },
+  credibility: { color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 12 },
+  tierBadge: { borderRadius: 8, marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 2 },
+  tierBadgeText: { fontFamily: theme.fonts.bodySemiBold, fontSize: 10 },
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, paddingHorizontal: 14 },
   tag: { color: theme.colors.blue, fontFamily: theme.fonts.bodyMedium, fontSize: 12 },
 });

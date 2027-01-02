@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   SafeAreaView,
@@ -11,12 +12,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { theme } from '../theme';
 import { boundingBox, haversineMiles } from '../lib/distance';
+import { excludeExclusiveHoldFilter } from '../lib/exclusive-hold';
 import ReportCard from '../components/ReportCard';
 import type { ReportCardData } from '../types/report';
 
@@ -38,7 +41,7 @@ const NEARBY_RADIUS_MILES = 50;
 const NEARBY_BATCH_SIZE = 200;
 
 const REPORT_SELECT =
-  'id, title, location_name, thumbnail_url, duration_seconds, credibility_pct, gps_verified, view_count, ai_tags, location_lat, location_lng, created_at, user:users(id, username, display_name, tier, avatar_url)';
+  'id, title, location_name, thumbnail_url, duration_seconds, credibility_pct, gps_verified, view_count, upvotes, ai_tags, location_lat, location_lng, created_at, user:users(id, username, display_name, tier, avatar_url)';
 
 function normalizeUser(row: any) {
   return Array.isArray(row.user) ? row.user[0] ?? null : row.user ?? null;
@@ -55,6 +58,7 @@ export default function HomeFeedScreen({ navigation }: Props) {
   const [error, setError] = useState('');
 
   const [locationLabel, setLocationLabel] = useState('Finding you…');
+  const [pushNeedsAttention, setPushNeedsAttention] = useState(false);
   const coordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Nearby has no DB-side distance sort (no PostGIS/earthdistance extension
@@ -87,6 +91,28 @@ export default function HomeFeedScreen({ navigation }: Props) {
     })();
   }, []);
 
+  // The bell has no in-app notification feed to open -- VozIt's only real
+  // notification channel is OS push (src/lib/push-notifications.ts on the
+  // backend, NotificationSettingsScreen on the device). Re-checked on focus
+  // so the dot clears right after the user enables push from that screen.
+  useEffect(() => {
+    const checkPushPermission = async () => {
+      const { status } = await Notifications.getPermissionsAsync();
+      setPushNeedsAttention(status !== 'granted');
+    };
+    checkPushPermission();
+    const unsubscribe = navigation.addListener('focus', checkPushPermission);
+    return unsubscribe;
+  }, [navigation]);
+
+  function openSearch() {
+    navigation.navigate('Search');
+  }
+
+  function openNotificationSettings() {
+    (navigation.getParent() as any)?.navigate('Profile', { screen: 'NotificationSettings' });
+  }
+
   const fetchFollowedIds = useCallback(async (): Promise<string[]> => {
     if (followedIdsRef.current) return followedIdsRef.current;
     if (!session?.user?.id) return [];
@@ -104,6 +130,7 @@ export default function HomeFeedScreen({ navigation }: Props) {
       .from('reports')
       .select(REPORT_SELECT)
       .eq('status', 'published')
+      .or(excludeExclusiveHoldFilter())
       .gte('location_lat', box.minLat)
       .lte('location_lat', box.maxLat)
       .gte('location_lng', box.minLng)
@@ -130,7 +157,11 @@ export default function HomeFeedScreen({ navigation }: Props) {
         return { rows: slice, more: (pageNum + 1) * PAGE_SIZE < all.length };
       }
 
-      let query = supabase.from('reports').select(REPORT_SELECT).eq('status', 'published');
+      let query = supabase
+        .from('reports')
+        .select(REPORT_SELECT)
+        .eq('status', 'published')
+        .or(excludeExclusiveHoldFilter());
 
       if (tab === 'following') {
         const followedIds = await fetchFollowedIds();
@@ -193,14 +224,16 @@ export default function HomeFeedScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.logo}>VozIt!</Text>
+        <View style={styles.logoWrap} pointerEvents="none">
+          <Image source={require('../../assets/logo.png')} style={styles.logo} />
+        </View>
         <View style={styles.headerIcons}>
-          <Pressable style={styles.iconButton}>
+          <Pressable style={styles.iconButton} onPress={openSearch}>
             <Ionicons name="search" size={22} color={theme.colors.dark} />
           </Pressable>
-          <Pressable style={styles.iconButton}>
+          <Pressable style={styles.iconButton} onPress={openNotificationSettings}>
             <Ionicons name="notifications-outline" size={22} color={theme.colors.dark} />
-            <View style={styles.notifDot} />
+            {pushNeedsAttention && <View style={styles.notifDot} />}
           </Pressable>
         </View>
       </View>
@@ -256,8 +289,9 @@ export default function HomeFeedScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { backgroundColor: theme.colors.bone, flex: 1 },
-  header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
-  logo: { color: theme.colors.dark, fontFamily: theme.fonts.heading, fontSize: 22 },
+  header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end', minHeight: 44, paddingHorizontal: 16, paddingTop: 8, position: 'relative' },
+  logoWrap: { alignItems: 'center', bottom: 0, justifyContent: 'center', left: 0, position: 'absolute', right: 0, top: 8 },
+  logo: { borderRadius: 10, height: 40, width: 40 },
   headerIcons: { flexDirection: 'row', gap: 16 },
   iconButton: { position: 'relative' },
   notifDot: { backgroundColor: '#d23b2e', borderRadius: 4, height: 8, position: 'absolute', right: -1, top: -1, width: 8 },
