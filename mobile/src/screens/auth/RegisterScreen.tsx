@@ -11,9 +11,11 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 import { useAuth } from '../../contexts/AuthContext';
+import { signInWithOAuthProvider } from '../../lib/oauth';
 import { theme } from '../../theme';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Register'>;
@@ -29,10 +31,20 @@ export default function RegisterScreen({ navigation }: Props) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<'google' | 'facebook' | null>(null);
+
+  async function handleOAuth(provider: 'google' | 'facebook') {
+    setError('');
+    setOauthLoading(provider);
+    const { error: oauthError } = await signInWithOAuthProvider(provider);
+    setOauthLoading(null);
+    if (oauthError) setError(oauthError);
+  }
 
   async function handleRegister() {
     setError('');
@@ -107,14 +119,19 @@ export default function RegisterScreen({ navigation }: Props) {
         />
 
         <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          placeholder="••••••••"
-          placeholderTextColor={theme.colors.gray}
-        />
+        <View style={styles.passwordRow}>
+          <TextInput
+            style={styles.passwordInput}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            placeholder="••••••••"
+            placeholderTextColor={theme.colors.gray}
+          />
+          <Pressable onPress={() => setShowPassword((v) => !v)} style={styles.showPasswordButton}>
+            <Text style={styles.showPasswordText}>{showPassword ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        </View>
         <Text style={styles.hint}>{PASSWORD_HINT}</Text>
 
         {!!error && <Text style={styles.error}>{error}</Text>}
@@ -124,9 +141,25 @@ export default function RegisterScreen({ navigation }: Props) {
             {agreed && <Ionicons name="checkmark" size={14} color={theme.colors.white} />}
           </View>
           <Text style={styles.checkboxLabel}>
-            I agree to the Terms, Privacy Policy, and Cookie Policy.
+            I agree to VozIt's{' '}
+            <Text style={styles.checkboxLink} onPress={() => WebBrowser.openBrowserAsync('https://www.vozit.net/terms')}>
+              Terms of Service
+            </Text>
+            ,{' '}
+            <Text style={styles.checkboxLink} onPress={() => WebBrowser.openBrowserAsync('https://www.vozit.net/privacy')}>
+              Privacy Policy
+            </Text>
+            , and{' '}
+            <Text
+              style={styles.checkboxLink}
+              onPress={() => WebBrowser.openBrowserAsync('https://www.vozit.net/policies/contributor-agreement')}
+            >
+              Contributor Agreement
+            </Text>
+            .
           </Text>
         </Pressable>
+        <Text style={styles.ageText}>By creating an account, you confirm you are at least 13 years old.</Text>
 
         <Pressable
           style={[styles.button, !canSubmit && styles.buttonDisabled]}
@@ -135,6 +168,33 @@ export default function RegisterScreen({ navigation }: Props) {
         >
           <Text style={styles.buttonText}>{loading ? 'Creating account…' : 'Create Account'}</Text>
         </Pressable>
+
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>or continue with</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        <View style={styles.oauthRow}>
+          <Pressable
+            style={[styles.oauthButton, !!oauthLoading && styles.buttonDisabled]}
+            onPress={() => handleOAuth('google')}
+            disabled={!!oauthLoading}
+          >
+            <Text style={styles.oauthButtonText}>
+              {oauthLoading === 'google' ? 'Opening…' : 'Google'}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.oauthButton, !!oauthLoading && styles.buttonDisabled]}
+            onPress={() => handleOAuth('facebook')}
+            disabled={!!oauthLoading}
+          >
+            <Text style={styles.oauthButtonText}>
+              {oauthLoading === 'facebook' ? 'Opening…' : 'Facebook'}
+            </Text>
+          </Pressable>
+        </View>
 
         <Pressable onPress={() => navigation.navigate('Login')} style={styles.toggleLink}>
           <Text style={styles.toggleText}>
@@ -184,6 +244,44 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 4,
   },
+  passwordRow: {
+    alignItems: 'center',
+    backgroundColor: theme.colors.white,
+    borderColor: theme.colors.lightBorder,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    width: '100%',
+  },
+  passwordInput: {
+    color: theme.colors.dark,
+    flex: 1,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  showPasswordButton: { paddingHorizontal: 14 },
+  showPasswordText: { color: theme.colors.blue, fontFamily: theme.fonts.bodySemiBold, fontSize: 12 },
+  dividerRow: { alignItems: 'center', flexDirection: 'row', marginTop: 20, width: '100%' },
+  dividerLine: { backgroundColor: theme.colors.lightBorder, flex: 1, height: 1 },
+  dividerText: {
+    color: theme.colors.gray,
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    marginHorizontal: 10,
+  },
+  oauthRow: { flexDirection: 'row', gap: 10, marginTop: 14, width: '100%' },
+  oauthButton: {
+    alignItems: 'center',
+    backgroundColor: theme.colors.white,
+    borderColor: theme.colors.lightBorder,
+    borderRadius: 14,
+    borderWidth: 1,
+    flex: 1,
+    paddingVertical: 13,
+  },
+  oauthButtonText: { color: theme.colors.dark, fontFamily: theme.fonts.bodySemiBold, fontSize: 14 },
   error: { color: '#d23b2e', fontFamily: theme.fonts.bodyMedium, fontSize: 13, marginTop: 12 },
   checkboxRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 10, marginTop: 18, width: '100%' },
   checkbox: {
@@ -198,6 +296,8 @@ const styles = StyleSheet.create({
   },
   checkboxChecked: { backgroundColor: theme.colors.orange, borderColor: theme.colors.orange },
   checkboxLabel: { color: theme.colors.gray, flex: 1, fontFamily: theme.fonts.body, fontSize: 12 },
+  checkboxLink: { color: theme.colors.blue, fontFamily: theme.fonts.bodyMedium },
+  ageText: { alignSelf: 'flex-start', color: theme.colors.gray, fontFamily: theme.fonts.body, fontSize: 11, marginTop: 8 },
   button: {
     alignItems: 'center',
     backgroundColor: theme.colors.orange,
